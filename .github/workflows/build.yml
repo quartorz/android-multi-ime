@@ -1,6 +1,7 @@
 name: Build APK
 
-# main への push ではビルド確認のみ行い、v* タグの push でリリースする。
+# main への push ではビルド確認のみ行う。
+# v* タグの push、またはバージョンを指定した手動実行でリリースする。
 # 外部からの Pull Request では実行しない（署名用の鍵を使うため）。
 on:
   push:
@@ -11,6 +12,11 @@ on:
       - 'LICENSE'
       - '.gitignore'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'リリースするバージョン（例: 0.1.0）。空ならビルドのみ'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -27,6 +33,25 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Determine version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          TAG=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          elif [ -n "$INPUT_VERSION" ]; then
+            TAG="v${INPUT_VERSION#v}"
+          fi
+          if [ -n "$TAG" ]; then
+            echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+            echo "VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
+            echo "APK_NAME=android-skk-$TAG.apk" >> "$GITHUB_ENV"
+          else
+            echo "VERSION_NAME=0.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "APK_NAME=android-skk-build$GITHUB_RUN_NUMBER.apk" >> "$GITHUB_ENV"
+          fi
 
       - name: Restore signing keystore
         env:
@@ -45,7 +70,6 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('0.0.{0}', github.run_number) }}
         run: ./gradlew --no-daemon :skk-core:test assembleRelease
 
       - name: Remove signing keystore
@@ -57,20 +81,20 @@ jobs:
           APK=app/build/outputs/apk/release/app-release.apk
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
-          cp "$APK" "android-skk-${{ github.ref_name }}-${{ github.run_number }}.apk"
+          cp "$APK" "$APK_NAME"
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-skk-${{ github.run_number }}
-          path: android-skk-*.apk
+          path: ${{ env.APK_NAME }}
           retention-days: 7
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" android-skk-*.apk \
-            --verify-tag \
-            --title "$GITHUB_REF_NAME" \
+          gh release create "$RELEASE_TAG" "$APK_NAME" \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_TAG" \
             --notes "SKK dictionary is not included."
