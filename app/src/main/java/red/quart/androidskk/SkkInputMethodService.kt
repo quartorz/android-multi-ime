@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk
+package red.quart.androidskk
 
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -11,13 +11,13 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.github.quartorz.androidskk.core.CombinedDictionary
-import io.github.quartorz.androidskk.core.EmptyDictionary
-import io.github.quartorz.androidskk.core.HandleResult
-import io.github.quartorz.androidskk.core.InputMode
-import io.github.quartorz.androidskk.core.KeyInput
-import io.github.quartorz.androidskk.core.SkkEngine
-import io.github.quartorz.androidskk.core.SpecialKey
+import red.quart.androidskk.core.CombinedDictionary
+import red.quart.androidskk.core.EmptyDictionary
+import red.quart.androidskk.core.HandleResult
+import red.quart.androidskk.core.InputMode
+import red.quart.androidskk.core.KeyInput
+import red.quart.androidskk.core.SkkEngine
+import red.quart.androidskk.core.SpecialKey
 
 class SkkInputMethodService : InputMethodService() {
 

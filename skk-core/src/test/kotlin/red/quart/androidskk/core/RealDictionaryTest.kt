@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk.core
+package red.quart.androidskk.core
 
 import java.io.File
 import kotlin.test.Test

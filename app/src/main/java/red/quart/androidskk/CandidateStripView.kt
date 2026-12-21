@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk
+package red.quart.androidskk
 
 import android.content.Context
 import android.content.res.Configuration
@@ -10,7 +10,7 @@ import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.github.quartorz.androidskk.core.StripState
+import red.quart.androidskk.core.StripState
 
 /** 入力モードと変換候補を表示する細い帯。 */
 class CandidateStripView(
@@ -21,14 +21,14 @@ class CandidateStripView(
     private val density = resources.displayMetrics.density
     private val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
-    private val foreground = if (dark) Color.rgb(0xEE, 0xEE, 0xEE) else Color.rgb(0x22, 0x22, 0x22)
-    private val secondary = if (dark) Color.rgb(0x99, 0x99, 0x99) else Color.rgb(0x77, 0x77, 0x77)
+    private val textColorPrimary = if (dark) Color.rgb(0xEE, 0xEE, 0xEE) else Color.rgb(0x22, 0x22, 0x22)
+    private val textColorSecondary = if (dark) Color.rgb(0x99, 0x99, 0x99) else Color.rgb(0x77, 0x77, 0x77)
     private val selectedBackground = if (dark) Color.rgb(0x44, 0x55, 0x77) else Color.rgb(0xCC, 0xDD, 0xFF)
 
     private val modeLabel = TextView(context).apply {
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        setTextColor(foreground)
+        setTextColor(textColorPrimary)
         typeface = Typeface.DEFAULT_BOLD
         minWidth = dp(56)
         setPadding(dp(8), 0, dp(8), 0)
@@ -59,7 +59,7 @@ class CandidateStripView(
             val view = TextView(context).apply {
                 text = if (label != null) "$label:${candidate.word}" else candidate.word
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                setTextColor(foreground)
+                setTextColor(textColorPrimary)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, dp(10), 0)
                 if (i == state.selectedIndex) setBackgroundColor(selectedBackground)
@@ -75,7 +75,7 @@ class CandidateStripView(
                 TextView(context).apply {
                     text = note
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(secondary)
+                    setTextColor(textColorSecondary)
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(10), 0, dp(10), 0)
                 },

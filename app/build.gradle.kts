@@ -10,11 +10,11 @@ val buildNumber: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 val buildVersionName: String = System.getenv("VERSION_NAME")?.removePrefix("v") ?: "0.0.$buildNumber"
 
 android {
-    namespace = "io.github.quartorz.androidskk"
+    namespace = "red.quart.androidskk"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.quartorz.androidskk"
+        applicationId = "red.quart.androidskk"
         minSdk = 29
         targetSdk = 36
         versionCode = buildNumber

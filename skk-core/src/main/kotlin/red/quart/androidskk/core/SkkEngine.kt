@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk.core
+package red.quart.androidskk.core
 
 enum class InputMode(val label: String) {
     HIRAGANA("かな"),

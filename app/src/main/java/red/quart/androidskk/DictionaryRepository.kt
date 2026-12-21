@@ -1,13 +1,13 @@
-package io.github.quartorz.androidskk
+package red.quart.androidskk
 
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.AtomicFile
 import android.util.Log
-import io.github.quartorz.androidskk.core.CompactDictionary
-import io.github.quartorz.androidskk.core.SkkDictionary
-import io.github.quartorz.androidskk.core.UserDictionary
+import red.quart.androidskk.core.CompactDictionary
+import red.quart.androidskk.core.SkkDictionary
+import red.quart.androidskk.core.UserDictionary
 import java.io.File
 import java.io.InputStream
 import java.nio.charset.Charset

@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk.core
+package red.quart.androidskk.core
 
 object Kana {
     /** ひらがなをカタカナにする。ひらがな以外はそのまま。 */

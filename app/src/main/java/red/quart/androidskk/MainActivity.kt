@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk
+package red.quart.androidskk
 
 import android.app.Activity
 import android.content.Intent
@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import io.github.quartorz.androidskk.core.UserDictionary
+import red.quart.androidskk.core.UserDictionary
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.net.HttpURLConnection

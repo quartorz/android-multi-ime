@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk.core
+package red.quart.androidskk.core
 
 data class Candidate(val word: String, val annotation: String? = null)
 

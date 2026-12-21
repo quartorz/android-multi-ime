@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk.core
+package red.quart.androidskk.core
 
 /**
  * ローマ字をひらがなに変換する。入力途中のローマ字は [pending] に保持する。

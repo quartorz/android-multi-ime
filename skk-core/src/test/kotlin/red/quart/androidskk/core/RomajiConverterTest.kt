@@ -1,4 +1,4 @@
-package io.github.quartorz.androidskk.core
+package red.quart.androidskk.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
