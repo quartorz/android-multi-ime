@@ -1,10 +1,15 @@
 name: Build APK
 
-# main への push と手動実行のときだけ動かす。
+# main への push ではビルド確認のみ行い、v* タグの push でリリースする。
 # 外部からの Pull Request では実行しない（署名用の鍵を使うため）。
 on:
   push:
     branches: [main]
+    tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
   workflow_dispatch:
 
 permissions:
@@ -40,6 +45,7 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('0.0.{0}', github.run_number) }}
         run: ./gradlew --no-daemon assembleRelease
 
       - name: Remove signing keystore
@@ -51,19 +57,20 @@ jobs:
           APK=app/build/outputs/apk/release/app-release.apk
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
-          cp "$APK" "android-skk-${{ github.run_number }}.apk"
+          cp "$APK" "android-skk-${{ github.ref_name }}-${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: android-skk-${{ github.run_number }}
-          path: android-skk-${{ github.run_number }}.apk
+          path: android-skk-*.apk
+          retention-days: 7
 
       - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" \
-            "android-skk-${{ github.run_number }}.apk" \
-            --target "$GITHUB_SHA" \
-            --title "Build ${{ github.run_number }}" \
-            --notes "Automated build from ${GITHUB_SHA::7}. SKK dictionary is not included."
+          gh release create "$GITHUB_REF_NAME" android-skk-*.apk \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes "SKK dictionary is not included."

@@ -7,6 +7,7 @@ plugins {
 // 署名情報は GitHub Actions から環境変数で渡す。ローカルでは未設定でよい。
 val signingKeystorePath: String? = System.getenv("SIGNING_KEYSTORE_PATH")
 val buildNumber: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+val buildVersionName: String = System.getenv("VERSION_NAME")?.removePrefix("v") ?: "0.0.$buildNumber"
 
 android {
     namespace = "io.github.quartorz.androidskk"
@@ -17,7 +18,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = buildNumber
-        versionName = "0.0.$buildNumber"
+        versionName = buildVersionName
     }
 
     signingConfigs {
