@@ -7,7 +7,9 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -37,16 +39,29 @@ class SkkInputMethodService : InputMethodService() {
     /** onKeyDown で消費したキー。対応する onKeyUp も消費する。 */
     private val consumedKeys = HashSet<Int>()
 
-    private val dictionaryListener: () -> Unit = { updateStrip() }
+    private lateinit var modeIndicator: ModeIndicator
+
+    private val dictionaryListener: () -> Unit = {
+        if (appliedRomajiTable !== DictionaryRepository.romajiTable) {
+            appliedRomajiTable = DictionaryRepository.romajiTable
+            engine.setRomajiTable(appliedRomajiTable)
+            clearComposing()
+        }
+        updateStrip()
+    }
+    private var appliedRomajiTable: Map<String, String> = emptyMap()
 
     override fun onCreate() {
         super.onCreate()
         DictionaryRepository.init(this)
         DictionaryRepository.addListener(dictionaryListener)
+        appliedRomajiTable = DictionaryRepository.romajiTable
         engine = SkkEngine(
             CombinedDictionary(DictionaryRepository.user) { DictionaryRepository.system ?: EmptyDictionary },
             DictionaryRepository.user,
+            romajiTable = appliedRomajiTable,
         )
+        modeIndicator = ModeIndicator(this)
     }
 
     override fun onDestroy() {
@@ -108,18 +123,35 @@ class SkkInputMethodService : InputMethodService() {
 
         setStripShown(!passThrough)
         updateStrip()
+        modeIndicator.clearCursor()
+        currentInputConnection?.requestCursorUpdates(
+            InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR,
+        )
+    }
+
+    override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo) {
+        modeIndicator.updateCursor(cursorAnchorInfo)
     }
 
     override fun onFinishInput() {
-        if (shownComposing.isNotEmpty()) currentInputConnection?.commitText("", 1)
-        shownComposing = ""
-        engine.reset()
+        clearComposing()
+        modeIndicator.clearCursor()
         setStripShown(false)
         super.onFinishInput()
     }
 
     override fun onWindowShown() {
         super.onWindowShown()
+        updateStripPadding()
+    }
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        updateStripPadding()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
         updateStripPadding()
     }
 
@@ -132,8 +164,10 @@ class SkkInputMethodService : InputMethodService() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
         val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
+        val modeBefore = engine.mode
         val result = engine.handle(key)
         apply(result)
+        if (engine.mode != modeBefore) strip?.let { modeIndicator.show(it, engine.mode.label) }
         if (result.consumed) {
             consumedKeys += keyCode
             return true
@@ -169,21 +203,25 @@ class SkkInputMethodService : InputMethodService() {
         updateStrip()
     }
 
+    /** 未確定文字列を入力欄から消し、エンジンの状態も捨てる。 */
+    private fun clearComposing() {
+        if (shownComposing.isNotEmpty()) currentInputConnection?.commitText("", 1)
+        shownComposing = ""
+        engine.reset()
+        updateStrip()
+    }
+
     private fun setStripShown(shown: Boolean) {
         stripShown = shown
         setCandidatesViewShown(shown)
         updateStripPadding()
     }
 
-    /** 帯だけを表示するときは、ナビゲーションバーに隠れないよう下に余白を取る。 */
+    /** 帯だけを表示するとき（画面の一番下にあるとき）は、ナビゲーションバーの分の余白を取る。 */
     private fun updateStripPadding() {
         val view = strip ?: return
-        var bottom = 0
-        if (!isInputViewShown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            bottom = window.window?.decorView?.rootWindowInsets
-                ?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0
-        }
-        view.setPadding(0, 0, 0, bottom)
+        view.padForNavigationBar = !isInputViewShown
+        view.requestApplyInsets()
     }
 
     private fun updateStrip() {

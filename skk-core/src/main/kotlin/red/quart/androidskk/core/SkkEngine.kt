@@ -48,6 +48,7 @@ class SkkEngine(
     private val dictionary: SkkDictionary,
     private val userDictionary: UserDictionary,
     initialMode: InputMode = InputMode.HIRAGANA,
+    private var romajiTable: Map<String, String> = RomajiTable.DEFAULT,
 ) {
     private enum class Phase { NORMAL, PREEDIT, CONVERT, REGISTER }
 
@@ -55,7 +56,7 @@ class SkkEngine(
         private set
 
     private var phase = Phase.NORMAL
-    private val romaji = RomajiConverter()
+    private var romaji = RomajiConverter(romajiTable)
     private val out = StringBuilder()
 
     // ▽
@@ -111,6 +112,12 @@ class SkkEngine(
         candidates = emptyList()
         child = null
         registeringWord.setLength(0)
+    }
+
+    fun setRomajiTable(table: Map<String, String>) {
+        reset()
+        romajiTable = table
+        romaji = RomajiConverter(table)
     }
 
     fun setMode(newMode: InputMode) {
@@ -177,10 +184,12 @@ class SkkEngine(
         }
 
         if (key.ctrl) {
-            if (romaji.pending.isEmpty()) return false
-            when (c) {
-                'g' -> romaji.clear()
-                'j' -> out.append(kana(romaji.flush()))
+            when {
+                c == 'j' && (romaji.pending.isNotEmpty() || mode == InputMode.KATAKANA) -> {
+                    out.append(kana(romaji.flush()))
+                    mode = InputMode.HIRAGANA
+                }
+                c == 'g' && romaji.pending.isNotEmpty() -> romaji.clear()
                 else -> return false
             }
             return true
@@ -486,7 +495,7 @@ class SkkEngine(
 
     private fun startRegistration() {
         phase = Phase.REGISTER
-        child = SkkEngine(dictionary, userDictionary)
+        child = SkkEngine(dictionary, userDictionary, romajiTable = romajiTable)
         registeringWord.setLength(0)
     }
 

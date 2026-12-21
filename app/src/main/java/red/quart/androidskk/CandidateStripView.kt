@@ -6,7 +6,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
+import android.os.Build
 import android.view.View
+import android.view.WindowInsets
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -43,7 +45,27 @@ class CandidateStripView(
         addView(items, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
+    /** 帯が画面の一番下にあるとき true。ナビゲーションバーの分だけ下に余白を取る。 */
+    var padForNavigationBar = true
+        set(value) {
+            if (field == value) return
+            field = value
+            applyBottomPadding()
+        }
+
+    private var navigationBarHeight = 0
+
     init {
+        setOnApplyWindowInsetsListener { _, insets ->
+            navigationBarHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
+            }
+            applyBottomPadding()
+            insets
+        }
         orientation = HORIZONTAL
         setBackgroundColor(if (dark) Color.rgb(0x22, 0x22, 0x22) else Color.rgb(0xF4, 0xF4, 0xF4))
         addView(modeLabel, LayoutParams(LayoutParams.WRAP_CONTENT, dp(40)))
@@ -90,6 +112,10 @@ class CandidateStripView(
                 scroll.scrollTo(0, 0)
             }
         }
+    }
+
+    private fun applyBottomPadding() {
+        setPadding(0, 0, 0, if (padForNavigationBar) navigationBarHeight else 0)
     }
 
     private fun dp(v: Int) = (v * density).toInt()

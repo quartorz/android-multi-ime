@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.AtomicFile
 import android.util.Log
 import red.quart.androidskk.core.CompactDictionary
+import red.quart.androidskk.core.RomajiTable
 import red.quart.androidskk.core.SkkDictionary
 import red.quart.androidskk.core.UserDictionary
 import java.io.File
@@ -22,6 +23,7 @@ object DictionaryRepository {
     private const val TAG = "DictionaryRepository"
     private const val SYSTEM_FILE = "system.dic"
     private const val USER_FILE = "user.dic"
+    private const val ROMAJI_FILE = "romaji.tsv"
     private const val SAVE_DELAY_MS = 1000L
 
     @Volatile
@@ -33,6 +35,11 @@ object DictionaryRepository {
         private set
 
     lateinit var user: UserDictionary
+        private set
+
+    /** ローマ字かな変換表。利用者が読み込んだものがなければ組み込みのもの。 */
+    @Volatile
+    var romajiTable: Map<String, String> = RomajiTable.DEFAULT
         private set
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -48,6 +55,7 @@ object DictionaryRepository {
         initialized = true
         filesDir = context.applicationContext.filesDir
         user = loadUser()
+        loadRomaji()
         user.onChanged = {
             mainHandler.removeCallbacks(saveUserRunnable)
             mainHandler.postDelayed(saveUserRunnable, SAVE_DELAY_MS)
@@ -69,6 +77,26 @@ object DictionaryRepository {
         notifyChanged()
     }
 
+    /** 現在の変換表のテキスト。 */
+    fun romajiText(): String {
+        val file = File(filesDir, ROMAJI_FILE)
+        return if (file.exists()) String(AtomicFile(file).readFully(), Charsets.UTF_8) else RomajiTable.DEFAULT_TEXT
+    }
+
+    /** 変換表を置き換える。書式が正しくなければ IllegalArgumentException。 */
+    fun installRomaji(text: String) {
+        val table = RomajiTable.parse(text)
+        writeAtomically(File(filesDir, ROMAJI_FILE), text.toByteArray(Charsets.UTF_8))
+        romajiTable = table
+        notifyChanged()
+    }
+
+    fun resetRomaji() {
+        AtomicFile(File(filesDir, ROMAJI_FILE)).delete()
+        romajiTable = RomajiTable.DEFAULT
+        notifyChanged()
+    }
+
     /** ユーザー辞書をすぐに保存する。 */
     fun flushUser() {
         mainHandler.removeCallbacks(saveUserRunnable)
@@ -85,6 +113,16 @@ object DictionaryRepository {
             notifyChanged()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load system dictionary", e)
+        }
+    }
+
+    private fun loadRomaji() {
+        val file = File(filesDir, ROMAJI_FILE)
+        if (!file.exists()) return
+        try {
+            romajiTable = RomajiTable.parse(String(AtomicFile(file).readFully(), Charsets.UTF_8))
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load romaji table; using the default", e)
         }
     }
 

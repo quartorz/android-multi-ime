@@ -214,6 +214,23 @@ class SkkEngineTest {
         assertEquals(InputMode.KATAKANA, engine.mode)
     }
 
+    @Test fun ctrlJReturnsFromKatakanaToHiragana() {
+        type("q")
+        assertTrue(key(KeyInput.ctrl('j')))
+        assertEquals(InputMode.HIRAGANA, engine.mode)
+        type("ka")
+        assertEquals("か", committed.toString())
+    }
+
+    @Test fun ctrlJPassesThroughInHiraganaWithNothingPending() {
+        assertFalse(key(KeyInput.ctrl('j')))
+    }
+
+    @Test fun zenkakuSpaceInPreedit() {
+        type("Az ")
+        assertEquals("▽あ　", engine.composingText)
+    }
+
     @Test fun qInPreeditCommitsKatakana() {
         type("Kanaq")
         assertEquals("カナ", committed.toString())

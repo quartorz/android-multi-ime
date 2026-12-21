@@ -65,6 +65,28 @@ class MainActivity : Activity() {
             startActivityForResult(openDocumentIntent(), REQUEST_IMPORT_USER)
         })
 
+        root.addView(TextView(this).apply {
+            text = "ローマ字変換表は、書き出したファイルを編集して読み込むと置き換えられます。"
+            setPadding(0, pad, 0, pad / 2)
+        })
+        root.addView(button("ローマ字変換表を書き出す") {
+            startActivityForResult(
+                Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TITLE, "skk-romaji.tsv")
+                },
+                REQUEST_EXPORT_ROMAJI,
+            )
+        })
+        root.addView(button("ローマ字変換表を読み込む") {
+            startActivityForResult(openDocumentIntent(), REQUEST_IMPORT_ROMAJI)
+        })
+        root.addView(button("ローマ字変換表を組み込みのものに戻す") {
+            DictionaryRepository.resetRomaji()
+            toast("組み込みの変換表に戻しました")
+        })
+
         setContentView(ScrollView(this).apply { addView(root) })
         DictionaryRepository.addListener(dictionaryListener)
         updateStatus()
@@ -85,6 +107,8 @@ class MainActivity : Activity() {
             REQUEST_SYSTEM_DICTIONARY -> installFromUri(uri)
             REQUEST_EXPORT_USER -> exportUser(uri)
             REQUEST_IMPORT_USER -> importUser(uri)
+            REQUEST_EXPORT_ROMAJI -> exportRomaji(uri)
+            REQUEST_IMPORT_ROMAJI -> importRomaji(uri)
         }
     }
 
@@ -134,6 +158,18 @@ class MainActivity : Activity() {
                 setBusy(false, null)
             }
         }
+    }
+
+    private fun exportRomaji(uri: Uri) = runInBackground("書き出し中…") {
+        val text = DictionaryRepository.romajiText()
+        contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        "ローマ字変換表を書き出しました"
+    }
+
+    private fun importRomaji(uri: Uri) = runInBackground("読み込み中…") {
+        val text = contentResolver.openInputStream(uri)!!.use { String(it.readBytes(), Charsets.UTF_8) }
+        DictionaryRepository.installRomaji(text)
+        "ローマ字変換表を読み込みました"
     }
 
     /** UTF-8 として読めれば UTF-8、そうでなければ EUC-JP とみなす。 */
@@ -206,5 +242,7 @@ class MainActivity : Activity() {
         private const val REQUEST_SYSTEM_DICTIONARY = 1
         private const val REQUEST_EXPORT_USER = 2
         private const val REQUEST_IMPORT_USER = 3
+        private const val REQUEST_EXPORT_ROMAJI = 4
+        private const val REQUEST_IMPORT_ROMAJI = 5
     }
 }
