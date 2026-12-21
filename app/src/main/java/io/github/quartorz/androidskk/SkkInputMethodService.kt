@@ -2,18 +2,63 @@ package io.github.quartorz.androidskk
 
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.github.quartorz.androidskk.core.CombinedDictionary
+import io.github.quartorz.androidskk.core.EmptyDictionary
+import io.github.quartorz.androidskk.core.HandleResult
+import io.github.quartorz.androidskk.core.InputMode
+import io.github.quartorz.androidskk.core.KeyInput
+import io.github.quartorz.androidskk.core.SkkEngine
+import io.github.quartorz.androidskk.core.SpecialKey
 
-/**
- * 動作確認用の最小限の IME。
- * SKK の変換エンジンはまだ入っていない。
- */
 class SkkInputMethodService : InputMethodService() {
+
+    private lateinit var engine: SkkEngine
+    private var strip: CandidateStripView? = null
+    private var stripShown = false
+
+    /** 数字欄などで SKK を通さずにキーをそのまま渡す。 */
+    private var passThrough = false
+
+    /** 英数を強制する欄に入る前の入力モード。 */
+    private var modeBeforeAsciiField: InputMode? = null
+
+    /** いま入力欄に出している未確定文字列。 */
+    private var shownComposing = ""
+
+    /** onKeyDown で消費したキー。対応する onKeyUp も消費する。 */
+    private val consumedKeys = HashSet<Int>()
+
+    private val dictionaryListener: () -> Unit = { updateStrip() }
+
+    override fun onCreate() {
+        super.onCreate()
+        DictionaryRepository.init(this)
+        DictionaryRepository.addListener(dictionaryListener)
+        engine = SkkEngine(
+            CombinedDictionary(DictionaryRepository.user) { DictionaryRepository.system ?: EmptyDictionary },
+            DictionaryRepository.user,
+        )
+    }
+
+    override fun onDestroy() {
+        DictionaryRepository.removeListener(dictionaryListener)
+        DictionaryRepository.flushUser()
+        super.onDestroy()
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onCreateCandidatesView(): View =
+        CandidateStripView(this) { index -> apply(engine.selectCandidate(index)) }.also { strip = it }
 
     override fun onCreateInputView(): View {
         val density = resources.displayMetrics.density
@@ -23,28 +68,16 @@ class SkkInputMethodService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
-
         root.addView(TextView(this).apply {
-            text = "android-skk 動作確認版 (v${packageVersionName()})"
+            text = "画面キーボードは未対応です。物理キーボードをつないで使ってください。"
             gravity = Gravity.CENTER
         })
-
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("テスト入力") {
-            currentInputConnection?.commitText("SKKテスト", 1)
-        })
-        row.addView(button("⌫") {
-            currentInputConnection?.deleteSurroundingText(1, 0)
-        })
-        row.addView(button("改行") {
-            sendDefaultEditorAction(true)
-        })
-        row.addView(button("次のIME") {
-            switchToNextInputMethod(false)
-        })
+        row.addView(button("⌫") { handleKey(KeyInput.BACKSPACE) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) } })
+        row.addView(button("改行") { handleKey(KeyInput.ENTER) { sendDefaultEditorAction(true) } })
+        row.addView(button("次のIME") { switchToNextInputMethod(false) })
         root.addView(row)
 
-        // ナビゲーションバーにキーが隠れないよう下端に余白を取る
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.setOnApplyWindowInsetsListener { v, insets ->
                 val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
@@ -55,6 +88,136 @@ class SkkInputMethodService : InputMethodService() {
         return root
     }
 
+    override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        engine.reset()
+        shownComposing = ""
+        consumedKeys.clear()
+
+        val inputClass = attribute.inputType and InputType.TYPE_MASK_CLASS
+        val variation = attribute.inputType and InputType.TYPE_MASK_VARIATION
+        passThrough = inputClass != InputType.TYPE_CLASS_TEXT
+        val asciiField = inputClass == InputType.TYPE_CLASS_TEXT && variation in ASCII_VARIATIONS
+        if (asciiField) {
+            if (modeBeforeAsciiField == null) modeBeforeAsciiField = engine.mode
+            engine.setMode(InputMode.ASCII)
+        } else {
+            modeBeforeAsciiField?.let { engine.setMode(it) }
+            modeBeforeAsciiField = null
+        }
+
+        setStripShown(!passThrough)
+        updateStrip()
+    }
+
+    override fun onFinishInput() {
+        if (shownComposing.isNotEmpty()) currentInputConnection?.commitText("", 1)
+        shownComposing = ""
+        engine.reset()
+        setStripShown(false)
+        super.onFinishInput()
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        updateStripPadding()
+    }
+
+    override fun onComputeInsets(outInsets: InputMethodService.Insets) {
+        super.onComputeInsets(outInsets)
+        // 物理キーボード使用時（帯だけを表示するとき）も、アプリの表示を帯の上までにする
+        if (!isInputViewShown && stripShown) outInsets.contentTopInsets = outInsets.visibleTopInsets
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
+        val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
+        val result = engine.handle(key)
+        apply(result)
+        if (result.consumed) {
+            consumedKeys += keyCode
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (consumedKeys.remove(keyCode)) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun handleKey(key: KeyInput, fallback: () -> Unit) {
+        val result = engine.handle(key)
+        apply(result)
+        if (!result.consumed) fallback()
+    }
+
+    private fun apply(result: HandleResult) {
+        val ic = currentInputConnection ?: return
+        val composing = engine.composingText
+        ic.beginBatchEdit()
+        if (result.commit.isNotEmpty()) {
+            ic.commitText(result.commit, 1)
+        } else if (composing.isEmpty() && shownComposing.isNotEmpty()) {
+            ic.commitText("", 1)
+        }
+        if (composing.isNotEmpty() && (composing != shownComposing || result.commit.isNotEmpty())) {
+            ic.setComposingText(composing, 1)
+        }
+        ic.endBatchEdit()
+        shownComposing = composing
+        updateStrip()
+    }
+
+    private fun setStripShown(shown: Boolean) {
+        stripShown = shown
+        setCandidatesViewShown(shown)
+        updateStripPadding()
+    }
+
+    /** 帯だけを表示するときは、ナビゲーションバーに隠れないよう下に余白を取る。 */
+    private fun updateStripPadding() {
+        val view = strip ?: return
+        var bottom = 0
+        if (!isInputViewShown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            bottom = window.window?.decorView?.rootWindowInsets
+                ?.getInsets(WindowInsets.Type.navigationBars())?.bottom ?: 0
+        }
+        view.setPadding(0, 0, 0, bottom)
+    }
+
+    private fun updateStrip() {
+        val view = strip ?: return
+        val state = engine.stripState()
+        view.update(
+            if (DictionaryRepository.system == null && state.message == null && state.candidates.isEmpty()) {
+                state.copy(message = "辞書が未設定です（アプリから設定）")
+            } else {
+                state
+            },
+        )
+    }
+
+    private fun toKeyInput(event: KeyEvent): KeyInput? {
+        if (event.isSystem || event.isAltPressed || event.isMetaPressed || event.isFunctionPressed) return null
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> return KeyInput.ENTER
+            KeyEvent.KEYCODE_DEL -> return KeyInput.BACKSPACE
+            KeyEvent.KEYCODE_ESCAPE -> return KeyInput.ESCAPE
+        }
+        if (KeyEvent.isModifierKey(event.keyCode)) return null
+        if (event.isCtrlPressed) {
+            val unicode = event.getUnicodeChar(event.metaState and KeyEvent.META_CTRL_MASK.inv())
+            if (unicode == 0 || unicode and KeyCharacterMapCombining != 0) return null
+            return KeyInput.ctrl(unicode.toChar().lowercaseChar())
+        }
+        val unicode = event.getUnicodeChar(event.metaState)
+        if (unicode == 0 || unicode and KeyCharacterMapCombining != 0) return KeyInput(special = SpecialKey.OTHER)
+        val c = unicode.toChar()
+        if (c == '\t' || c.isISOControl()) return KeyInput(special = SpecialKey.OTHER)
+        return KeyInput.of(c)
+    }
+
     private fun button(label: String, onClick: () -> Unit): Button =
         Button(this).apply {
             text = label
@@ -63,6 +226,16 @@ class SkkInputMethodService : InputMethodService() {
             setOnClickListener { onClick() }
         }
 
-    private fun packageVersionName(): String =
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    companion object {
+        private const val KeyCharacterMapCombining = android.view.KeyCharacterMap.COMBINING_ACCENT
+
+        private val ASCII_VARIATIONS = setOf(
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )
+    }
 }

@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-skk"
 include(":app")
+include(":skk-core")

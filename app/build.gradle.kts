@@ -52,3 +52,7 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+dependencies {
+    implementation(project(":skk-core"))
+}
