@@ -17,6 +17,7 @@ import red.quart.androidskk.core.StripState
 /** 入力モードと変換候補を表示する細い帯。 */
 class CandidateStripView(
     context: Context,
+    private val onModeLabelClick: () -> Unit,
     private val onCandidateSelected: (Int) -> Unit,
 ) : LinearLayout(context) {
 
@@ -35,6 +36,7 @@ class CandidateStripView(
         minWidth = dp(56)
         setPadding(dp(8), 0, dp(8), 0)
         setBackgroundColor(if (dark) Color.rgb(0x33, 0x33, 0x33) else Color.rgb(0xDD, 0xDD, 0xDD))
+        setOnClickListener { onModeLabelClick() }
     }
     private val items = LinearLayout(context).apply {
         orientation = HORIZONTAL
@@ -72,8 +74,8 @@ class CandidateStripView(
         addView(scroll, LayoutParams(0, dp(40), 1f))
     }
 
-    fun update(state: StripState) {
-        modeLabel.text = state.modeLabel
+    fun update(state: StripState, privateMode: Boolean) {
+        modeLabel.text = if (privateMode) "🔒${state.modeLabel}" else state.modeLabel
         items.removeAllViews()
         var selectedView: View? = null
         state.candidates.forEachIndexed { i, candidate ->
