@@ -12,7 +12,7 @@ object CangjieRepository {
     private const val TAG = "CangjieRepository"
     private const val PREFERENCES = "settings"
     private const val KEY_VERSION = "cangjie_version"
-    private const val DEFAULT_VERSION = 3
+    private const val DEFAULT_VERSION = 5
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
