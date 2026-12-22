@@ -1,0 +1,23 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# 署名用の鍵は絶対にコミットしない
+*.jks
+*.keystore
+*.p12
+
+# SKK 辞書（GPL のためリポジトリに含めない）
+SKK-JISYO*
+*.jisyo
