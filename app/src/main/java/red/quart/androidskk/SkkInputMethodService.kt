@@ -27,6 +27,9 @@ class SkkInputMethodService : InputMethodService() {
     private var strip: CandidateStripView? = null
     private var stripShown = false
 
+    /** システムからの要求を受けて IME を表示しているか。 */
+    private var shownBySystem = false
+
     /** 数字欄などで SKK を通さずにキーをそのまま渡す。 */
     private var passThrough = false
 
@@ -145,14 +148,29 @@ class SkkInputMethodService : InputMethodService() {
         updateStripPadding()
     }
 
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        shownBySystem = false
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         updateStripPadding()
     }
 
+    // 次の 2 つの既定の動作は未確定文字列を確定してしまう。
+    // IME が隠れても入力は続くので、super を呼ばない。
     override fun onFinishInputView(finishingInput: Boolean) {
-        super.onFinishInputView(finishingInput)
         updateStripPadding()
+    }
+
+    override fun onFinishCandidatesView(finishingInput: Boolean) = Unit
+
+    /** 物理キーボード使用時も、帯を表示するための要求は受け付ける。 */
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
+        val accepted = super.onShowInputRequested(flags, configChange) || stripShown
+        if (accepted) shownBySystem = true
+        return accepted
     }
 
     override fun updateInputViewShown() {
@@ -171,8 +189,8 @@ class SkkInputMethodService : InputMethodService() {
         val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
         val modeBefore = engine.mode
         val result = engine.handle(key)
-        apply(result)
         if (result.consumed || (event.isPrintingKey && !event.isCtrlPressed)) restoreHiddenStrip()
+        apply(result)
         if (engine.mode != modeBefore) strip?.let { modeIndicator.show(it, engine.mode.label) }
         if (result.consumed) {
             consumedKeys += keyCode
@@ -223,9 +241,17 @@ class SkkInputMethodService : InputMethodService() {
         updateStripPadding()
     }
 
-    /** 戻る操作などでウィンドウごと隠された帯を出し直す。 */
+    /**
+     * 戻る操作やアプリの要求で隠された帯を出し直す。
+     * システムが IME を隠していても isInputViewShown が true のことがある。
+     * その状態では帯が画面に出ず、戻る操作も届かないので、ウィンドウを閉じてから開き直す。
+     */
     private fun restoreHiddenStrip() {
-        if (stripShown && !isInputViewShown) setStripShown(true)
+        if (!stripShown || shownBySystem) return
+        if (isInputViewShown) setCandidatesViewShown(false)
+        setStripShown(true)
+        shownBySystem = true
+        requestShowSelf(0)
     }
 
     /** 帯だけを表示するとき（画面の一番下にあるとき）は、ナビゲーションバーの分の余白を取る。 */
