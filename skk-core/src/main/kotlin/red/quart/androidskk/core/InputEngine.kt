@@ -16,7 +16,7 @@ interface InputEngine {
     fun reset()
 }
 
-/** Ctrl+J で [inner] と英数入力を切り替えられるようにする。 */
+/** Ctrl+J で [inner] と英数入力を切り替えられるようにする。入力途中なら確定だけを行う。 */
 class AsciiToggleEngine(private val inner: InputEngine) : InputEngine {
     private var ascii = false
 
@@ -26,9 +26,9 @@ class AsciiToggleEngine(private val inner: InputEngine) : InputEngine {
 
     override fun handle(key: KeyInput): HandleResult {
         if (key.ctrl && key.char == 'j') {
-            val commit = inner.handle(KeyInput.OTHER).commit
+            if (inner.isComposing) return HandleResult(true, inner.handle(KeyInput.OTHER).commit)
             ascii = !ascii
-            return HandleResult(true, commit)
+            return HandleResult(true, "")
         }
         return if (ascii) HandleResult(false, "") else inner.handle(key)
     }

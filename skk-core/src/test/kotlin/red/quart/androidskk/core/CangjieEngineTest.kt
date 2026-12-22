@@ -28,11 +28,17 @@ class CangjieEngineTest {
         assertFalse(engine.isComposing)
     }
 
-    @Test fun candidatesAreOrderedByFrequencyAndPickedByDigit() {
+    @Test fun spaceAndXMoveBetweenCandidates() {
         type("hqi ")
         assertEquals("我", engine.composingText)
-        type("2")
-        assertEquals("牫", committed.toString())
+        type(" ")
+        assertEquals("牫", engine.composingText)
+        type(" ")
+        assertEquals("牫", engine.composingText)
+        type("x")
+        assertEquals("我", engine.composingText)
+        type("x")
+        assertEquals("竹手戈", engine.composingText)
     }
 
     @Test fun nextCodeCommitsSelection() {
@@ -40,11 +46,22 @@ class CangjieEngineTest {
         assertEquals("我明", committed.toString())
     }
 
-    @Test fun paging() {
-        type("z =")
-        assertEquals("字10", engine.composingText)
-        type("=-=2")
-        assertEquals("字11", committed.toString())
+    @Test fun fifthCandidateStartsLabelledList() {
+        type("z    ")
+        assertEquals(emptyMap(), engine.stripState().labels)
+        type(" ")
+        assertEquals("ASDFJKL", engine.stripState().labels.values.joinToString(""))
+        type("s")
+        assertEquals("字6", committed.toString())
+    }
+
+    @Test fun listPaging() {
+        type("z      ")
+        assertEquals(mapOf(11 to 'A'), engine.stripState().labels)
+        type("xx")
+        assertEquals("字4", engine.composingText)
+        type("  A")
+        assertEquals("字12", committed.toString())
     }
 
     @Test fun unknownCodeStaysAndCanBeCorrected() {
@@ -76,6 +93,7 @@ class CangjieEngineTest {
         val toggle = AsciiToggleEngine(engine)
         type("ab")
         assertEquals("明", toggle.handle(KeyInput.ctrl('j')).commit)
+        toggle.handle(KeyInput.ctrl('j'))
         assertFalse(toggle.handle(KeyInput.of('a')).consumed)
         toggle.handle(KeyInput.ctrl('j'))
         assertTrue(toggle.handle(KeyInput.of('a')).consumed)

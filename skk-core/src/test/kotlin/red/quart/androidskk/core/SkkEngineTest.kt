@@ -153,14 +153,14 @@ class SkkEngineTest {
         type("Kanji     ")
         val state = engine.stripState()
         assertEquals(4, state.selectedIndex)
-        assertEquals(mapOf(4 to 'a', 5 to 's', 6 to 'd', 7 to 'f', 8 to 'j', 9 to 'k', 10 to 'l'), state.labels)
+        assertEquals(mapOf(4 to 'A', 5 to 'S', 6 to 'D', 7 to 'F', 8 to 'J', 9 to 'K', 10 to 'L'), state.labels)
         type("s")
         assertEquals("冠辞", committed.toString())
     }
 
     @Test fun candidateListPaging() {
         type("Kanji      ")
-        assertEquals(mapOf(11 to 'a'), engine.stripState().labels)
+        assertEquals(mapOf(11 to 'A'), engine.stripState().labels)
         type("x")
         assertEquals(4, engine.stripState().selectedIndex)
     }

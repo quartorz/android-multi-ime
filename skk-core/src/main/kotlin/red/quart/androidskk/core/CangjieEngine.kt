@@ -2,8 +2,8 @@ package red.quart.androidskk.core
 
 /**
  * 倉頡入力。
- * スペースで変換し、候補が 1 つなら確定、複数なら 1〜9 で選ぶ。
- * スペース・Enter・次の入力で選択中の候補を確定し、- と = でページを移る。
+ * スペースで変換し、候補が 1 つなら確定する。複数なら SKK と同じ操作で選ぶ。
+ * スペースで次、x で前の候補に移り、5 個目からは一覧にして asdfjkl で選ぶ。
  *
  * @param table 字の表。読み込み中は null を返す。
  */
@@ -19,21 +19,21 @@ class CangjieEngine(private val table: () -> CangjieTable?) : InputEngine {
     override val composingText: String
         get() = if (selecting) candidates[index] else code.map { RADICALS[it - 'a'] }.joinToString("")
 
-    override fun stripState(): StripState {
-        val pageStart = index / PAGE_SIZE * PAGE_SIZE
-        return StripState(
-            modeLabel = modeLabel,
-            candidates = candidates.map { Candidate(it) },
-            selectedIndex = if (selecting) index else -1,
-            labels = (pageStart until minOf(pageStart + PAGE_SIZE, candidates.size))
-                .associateWith { '1' + (it - pageStart) },
-            message = when {
-                table() == null -> "倉頡の表を読み込み中です"
-                isComposing && candidates.isEmpty() -> "該当する字がありません"
-                else -> null
-            },
-        )
-    }
+    override fun stripState() = StripState(
+        modeLabel = modeLabel,
+        candidates = candidates.map { Candidate(it) },
+        selectedIndex = if (selecting) index else -1,
+        labels = if (inListPhase()) {
+            currentPage().mapIndexed { i, candidateIndex -> candidateIndex to LABELS[i].uppercaseChar() }.toMap()
+        } else {
+            emptyMap()
+        },
+        message = when {
+            table() == null -> "倉頡の表を読み込み中です"
+            isComposing && candidates.isEmpty() -> "該当する字がありません"
+            else -> null
+        },
+    )
 
     override fun reset() {
         code.setLength(0)
@@ -52,15 +52,14 @@ class CangjieEngine(private val table: () -> CangjieTable?) : InputEngine {
         val c = key.char
         if (key.ctrl) {
             if (!isComposing) return PASS
-            if (c == 'g') reset()
+            if (c == 'g') cancel()
             return CONSUMED
         }
         when (key.special) {
             SpecialKey.BACKSPACE -> {
                 if (!isComposing) return PASS
                 if (selecting) {
-                    selecting = false
-                    index = 0
+                    cancel()
                 } else {
                     code.setLength(code.length - 1)
                     updateCandidates()
@@ -69,7 +68,7 @@ class CangjieEngine(private val table: () -> CangjieTable?) : InputEngine {
             }
             SpecialKey.ESCAPE -> {
                 if (!isComposing) return PASS
-                reset()
+                cancel()
                 return CONSUMED
             }
             SpecialKey.ENTER -> {
@@ -84,27 +83,36 @@ class CangjieEngine(private val table: () -> CangjieTable?) : InputEngine {
         }
         c ?: return PASS
 
-        if (isComposing) {
-            val pageStart = index / PAGE_SIZE * PAGE_SIZE
-            when {
-                c in '1'..'9' -> {
-                    val target = pageStart + (c - '1')
-                    return if (target in candidates.indices) selectCandidate(target) else CONSUMED
+        if (selecting) {
+            if (inListPhase()) {
+                val page = currentPage()
+                val labelIndex = LABELS.indexOf(c.lowercaseChar())
+                if (labelIndex in page.indices) return selectCandidate(page[labelIndex])
+                if (c != ' ' && c != 'x') return CONSUMED
+            }
+            when (c) {
+                ' ' -> {
+                    val next = if (index < INLINE_COUNT) index + 1 else index + PAGE_SIZE
+                    if (next < candidates.size) index = next
+                    return CONSUMED
                 }
-                c == ' ' -> {
-                    if (selecting || candidates.size == 1) return selectCandidate(index)
+                'x' -> {
+                    when {
+                        index == 0 -> cancel()
+                        index <= INLINE_COUNT -> index--
+                        else -> index -= PAGE_SIZE
+                    }
+                    return CONSUMED
+                }
+            }
+        } else if (isComposing) {
+            when (c) {
+                ' ' -> {
+                    if (candidates.size == 1) return selectCandidate(0)
                     selecting = candidates.isNotEmpty()
                     return CONSUMED
                 }
-                selecting && c == '=' -> {
-                    if (pageStart + PAGE_SIZE < candidates.size) index = pageStart + PAGE_SIZE
-                    return CONSUMED
-                }
-                selecting && c == '-' -> {
-                    index = maxOf(0, pageStart - PAGE_SIZE)
-                    return CONSUMED
-                }
-                !selecting && c in 'a'..'z' -> {
+                in 'a'..'z' -> {
                     if (code.length < MAX_CODE_LENGTH) {
                         code.append(c)
                         updateCandidates()
@@ -125,6 +133,20 @@ class CangjieEngine(private val table: () -> CangjieTable?) : InputEngine {
         return HandleResult(true, commit + punctuation)
     }
 
+    /** 候補の選択中なら符号の入力に戻り、そうでなければ入力を捨てる。 */
+    private fun cancel() {
+        if (selecting) {
+            selecting = false
+            index = 0
+        } else {
+            reset()
+        }
+    }
+
+    private fun inListPhase() = selecting && index >= INLINE_COUNT
+
+    private fun currentPage() = (index until minOf(index + PAGE_SIZE, candidates.size)).toList()
+
     /** 選択中または先頭の候補を取り出し、入力を終える。候補がなければ空文字列。 */
     private fun takeCurrent(): String {
         val word = candidates.getOrNull(index).orEmpty()
@@ -138,7 +160,9 @@ class CangjieEngine(private val table: () -> CangjieTable?) : InputEngine {
     }
 
     companion object {
-        const val PAGE_SIZE = 9
+        private const val INLINE_COUNT = SkkEngine.INLINE_COUNT
+        private const val PAGE_SIZE = SkkEngine.PAGE_SIZE
+        private const val LABELS = SkkEngine.LABELS
         const val MAX_CODE_LENGTH = 5
         private const val RADICALS = "日月金木水火土竹戈十大中一弓人心手口尸廿山女田難卜重"
         private val PASS = HandleResult(false, "")

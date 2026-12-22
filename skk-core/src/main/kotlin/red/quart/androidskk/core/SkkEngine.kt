@@ -52,8 +52,10 @@ class SkkEngine(
     private val userDictionary: UserDictionary,
     initialMode: InputMode = InputMode.HIRAGANA,
     private var romajiTable: Map<String, String> = RomajiTable.DEFAULT,
+    /** 辞書に候補がないとき、[remoteQuery] で外部に問い合わせるか。 */
+    private val remoteLookupEnabled: () -> Boolean = { false },
 ) : InputEngine {
-    private enum class Phase { NORMAL, PREEDIT, CONVERT, REGISTER }
+    private enum class Phase { NORMAL, PREEDIT, SEARCH, CONVERT, REGISTER }
 
     var mode: InputMode = initialMode
         private set
@@ -75,6 +77,10 @@ class SkkEngine(
     private var candidates: List<Candidate> = emptyList()
     private var index = 0
 
+    // 外部への問い合わせ
+    private var ownQuery: RemoteQuery? = null
+    private val queuedKeys = mutableListOf<KeyInput>()
+
     // 辞書登録
     private var child: SkkEngine? = null
     private val registeringWord = StringBuilder()
@@ -89,6 +95,7 @@ class SkkEngine(
         val consumed = when (phase) {
             Phase.NORMAL -> handleNormal(key)
             Phase.PREEDIT -> handlePreedit(key)
+            Phase.SEARCH -> handleSearch(key)
             Phase.CONVERT -> handleConvert(key)
             Phase.REGISTER -> handleRegister(key)
         }
@@ -109,11 +116,41 @@ class SkkEngine(
         return HandleResult(true, out.toString())
     }
 
+    /** 結果を待っている問い合わせ。なければ null。 */
+    val remoteQuery: RemoteQuery?
+        get() = child?.remoteQuery ?: ownQuery
+
+    /**
+     * [query] の結果を渡す。候補がなければ辞書登録に移る。
+     * 待っている間に打たれたキーは、ここで処理する。すでに待っていない問い合わせなら null。
+     */
+    fun deliverRemote(query: RemoteQuery, words: List<String>): HandleResult? {
+        if (phase == Phase.REGISTER) {
+            val result = child!!.deliverRemote(query, words) ?: return null
+            registeringWord.append(result.commit)
+            return HandleResult(true, "")
+        }
+        if (phase != Phase.SEARCH || query !== ownQuery) return null
+        val keys = queuedKeys.toList()
+        clearSearch()
+        candidates = RemoteCandidates.toDictionaryWords(query, words).map { Candidate(it) }
+        if (candidates.isEmpty()) startRegistration() else phase = Phase.CONVERT
+
+        val commit = StringBuilder()
+        for (key in keys) {
+            val result = handle(key)
+            commit.append(result.commit)
+            if (!result.consumed && key.char != null) commit.append(key.char)
+        }
+        return HandleResult(true, commit.toString())
+    }
+
     /** 入力途中の状態をすべて捨てる。入力モードは保つ。 */
     override fun reset() {
         phase = Phase.NORMAL
         romaji.clear()
         clearPreedit()
+        clearSearch()
         candidates = emptyList()
         child = null
         registeringWord.setLength(0)
@@ -139,6 +176,7 @@ class SkkEngine(
                 if (okuriConsonant != null) append('*').append(kana(okuriKana))
                 append(romaji.pending)
             }
+            Phase.SEARCH -> "▽" + registrationTitle()
             Phase.CONVERT -> "▼" + candidates[index].word + kana(convOkuri)
             Phase.REGISTER -> "[" + registrationTitle() + "]" + registeringWord + child!!.composingText
         }
@@ -153,11 +191,12 @@ class SkkEngine(
             candidates = candidates,
             selectedIndex = index,
             labels = if (inListPhase()) {
-                currentPage().mapIndexed { i, candidateIndex -> candidateIndex to LABELS[i] }.toMap()
+                currentPage().mapIndexed { i, candidateIndex -> candidateIndex to LABELS[i].uppercaseChar() }.toMap()
             } else {
                 emptyMap()
             },
         )
+        Phase.SEARCH -> StripState(modeLabel = mode.label, message = "問い合わせ中…")
         Phase.PREEDIT -> StripState(modeLabel = if (abbrev) "abbrev" else mode.label)
         Phase.NORMAL -> StripState(modeLabel = mode.label)
     }
@@ -405,7 +444,39 @@ class SkkEngine(
         convOkuri = okuri
         candidates = dictionary.lookup(key)
         index = 0
-        if (candidates.isEmpty()) startRegistration() else phase = Phase.CONVERT
+        when {
+            candidates.isNotEmpty() -> phase = Phase.CONVERT
+            remoteLookupEnabled() -> {
+                phase = Phase.SEARCH
+                ownQuery = RemoteQuery(text = readingPart + okuri, okuri = okuri)
+            }
+            else -> startRegistration()
+        }
+    }
+
+    // ---- 問い合わせ中 ----
+
+    private fun handleSearch(key: KeyInput): Boolean {
+        val cancelled = key.special == SpecialKey.ESCAPE || key.special == SpecialKey.BACKSPACE ||
+            (key.ctrl && key.char == 'g')
+        val committed = key.special == SpecialKey.ENTER || key.special == SpecialKey.OTHER ||
+            (key.ctrl && key.char == 'j')
+        when {
+            cancelled -> backToPreedit()
+            committed -> {
+                val text = convReading + convOkuri
+                out.append(if (abbrev) text else kana(text))
+                finishConversion()
+                return key.special != SpecialKey.OTHER
+            }
+            !key.ctrl && key.char != null -> queuedKeys += key
+        }
+        return true
+    }
+
+    private fun clearSearch() {
+        ownQuery = null
+        queuedKeys.clear()
     }
 
     private fun handleConvert(key: KeyInput): Boolean {
@@ -436,7 +507,7 @@ class SkkEngine(
 
         if (inListPhase()) {
             val page = currentPage()
-            val labelIndex = LABELS.indexOf(c)
+            val labelIndex = LABELS.indexOf(c.lowercaseChar())
             if (labelIndex >= 0) {
                 if (labelIndex < page.size) {
                     index = page[labelIndex]
@@ -489,6 +560,7 @@ class SkkEngine(
     }
 
     private fun finishConversion() {
+        clearSearch()
         candidates = emptyList()
         index = 0
         child = null
@@ -500,7 +572,12 @@ class SkkEngine(
 
     private fun startRegistration() {
         phase = Phase.REGISTER
-        child = SkkEngine(dictionary, userDictionary, romajiTable = romajiTable)
+        child = SkkEngine(
+            dictionary,
+            userDictionary,
+            romajiTable = romajiTable,
+            remoteLookupEnabled = remoteLookupEnabled,
+        )
         registeringWord.setLength(0)
     }
 

@@ -9,6 +9,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import red.quart.androidskk.core.UserDictionary
@@ -64,6 +65,29 @@ class MainActivity : Activity() {
         root.addView(button("ユーザー辞書を読み込む（今の内容に追加）") {
             startActivityForResult(openDocumentIntent(), REQUEST_IMPORT_USER)
         })
+
+        val settings = SkkSettings(this)
+        root.addView(TextView(this).apply {
+            text = "辞書に候補がないとき、入力した読みを Google に送信して候補を取得します。"
+            setPadding(0, pad, 0, pad / 2)
+        })
+        val suggestSwitch = Switch(this).apply {
+            text = "Google Suggest も使う"
+            isChecked = settings.googleSuggest
+            isEnabled = settings.googleInput
+            setPadding(0, pad / 2, 0, pad / 2)
+            setOnCheckedChangeListener { _, checked -> settings.googleSuggest = checked }
+        }
+        root.addView(Switch(this).apply {
+            text = "Google Japanese Input を使う"
+            isChecked = settings.googleInput
+            setPadding(0, pad / 2, 0, pad / 2)
+            setOnCheckedChangeListener { _, checked ->
+                settings.googleInput = checked
+                suggestSwitch.isEnabled = checked
+            }
+        })
+        root.addView(suggestSwitch)
 
         root.addView(TextView(this).apply {
             text = "ローマ字変換表は、書き出したファイルを編集して読み込むと置き換えられます。"
