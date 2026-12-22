@@ -172,6 +172,7 @@ class SkkInputMethodService : InputMethodService() {
         val modeBefore = engine.mode
         val result = engine.handle(key)
         apply(result)
+        if (result.consumed || (event.isPrintingKey && !event.isCtrlPressed)) restoreHiddenStrip()
         if (engine.mode != modeBefore) strip?.let { modeIndicator.show(it, engine.mode.label) }
         if (result.consumed) {
             consumedKeys += keyCode
@@ -220,6 +221,11 @@ class SkkInputMethodService : InputMethodService() {
         stripShown = shown
         setCandidatesViewShown(shown)
         updateStripPadding()
+    }
+
+    /** 戻る操作などでウィンドウごと隠された帯を出し直す。 */
+    private fun restoreHiddenStrip() {
+        if (stripShown && !isInputViewShown) setStripShown(true)
     }
 
     /** 帯だけを表示するとき（画面の一番下にあるとき）は、ナビゲーションバーの分の余白を取る。 */
