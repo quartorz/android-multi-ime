@@ -11,6 +11,15 @@ SKK 方式の Android 用日本語入力（IME）。
 
 SKK 辞書は同梱していない。
 
+## Google による変換
+
+設定で有効にすると、辞書に候補がないとき、読みを Google に送信して候補を取得する。既定では無効。
+
+- Google Japanese Input
+- Google Suggest（送り仮名のない語のみ）
+
+URL・メールアドレス・パスワードの欄と、アプリが学習を禁止している欄では送信しない。
+
 ## ビルド
 
 `main` への push で GitHub Actions が署名付き APK をビルドし、リリース `latest` を置き換える（ドキュメントのみの変更では実行しない）。`v*` 形式のタグを push するか、Actions の「Build APK」をバージョンを指定して手動実行すると、そのバージョンのリリースを作る。

@@ -18,6 +18,7 @@ import red.quart.androidskk.core.EmptyDictionary
 import red.quart.androidskk.core.HandleResult
 import red.quart.androidskk.core.InputMode
 import red.quart.androidskk.core.KeyInput
+import red.quart.androidskk.core.RemoteQuery
 import red.quart.androidskk.core.SkkEngine
 import red.quart.androidskk.core.SpecialKey
 
@@ -44,6 +45,15 @@ class SkkInputMethodService : InputMethodService() {
 
     private lateinit var modeIndicator: ModeIndicator
 
+    private lateinit var settings: SkkSettings
+    private val googleLookup = GoogleLookup()
+
+    /** 問い合わせ中のもの。 */
+    private var runningQuery: RemoteQuery? = null
+
+    /** 読みを外部に送ってよい欄か。 */
+    private var remoteAllowed = false
+
     private val dictionaryListener: () -> Unit = {
         if (appliedRomajiTable !== DictionaryRepository.romajiTable) {
             appliedRomajiTable = DictionaryRepository.romajiTable
@@ -58,16 +68,19 @@ class SkkInputMethodService : InputMethodService() {
         super.onCreate()
         DictionaryRepository.init(this)
         DictionaryRepository.addListener(dictionaryListener)
+        settings = SkkSettings(this)
         appliedRomajiTable = DictionaryRepository.romajiTable
         engine = SkkEngine(
             CombinedDictionary(DictionaryRepository.user) { DictionaryRepository.system ?: EmptyDictionary },
             DictionaryRepository.user,
             romajiTable = appliedRomajiTable,
+            remoteLookupEnabled = { remoteAllowed && settings.googleInput },
         )
         modeIndicator = ModeIndicator(this)
     }
 
     override fun onDestroy() {
+        googleLookup.shutdown()
         DictionaryRepository.removeListener(dictionaryListener)
         DictionaryRepository.flushUser()
         super.onDestroy()
@@ -116,6 +129,8 @@ class SkkInputMethodService : InputMethodService() {
         val variation = attribute.inputType and InputType.TYPE_MASK_VARIATION
         passThrough = inputClass != InputType.TYPE_CLASS_TEXT
         val asciiField = inputClass == InputType.TYPE_CLASS_TEXT && variation in ASCII_VARIATIONS
+        remoteAllowed = !asciiField &&
+            attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
         if (asciiField) {
             if (modeBeforeAsciiField == null) modeBeforeAsciiField = engine.mode
             engine.setMode(InputMode.ASCII)
@@ -225,6 +240,16 @@ class SkkInputMethodService : InputMethodService() {
         ic.endBatchEdit()
         shownComposing = composing
         updateStrip()
+        startRemoteLookup()
+    }
+
+    private fun startRemoteLookup() {
+        val query = engine.remoteQuery ?: return
+        if (query === runningQuery) return
+        runningQuery = query
+        googleLookup.lookup(query, settings.googleSuggest) { words ->
+            engine.deliverRemote(query, words)?.let { apply(it) }
+        }
     }
 
     /** 未確定文字列を入力欄から消し、エンジンの状態も捨てる。 */
