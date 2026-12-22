@@ -1,7 +1,7 @@
 name: Build APK
 
-# main への push ではビルド確認のみ行う。
-# v* タグの push、またはバージョンを指定した手動実行でリリースする。
+# main への push では、リリース "latest" を最新のビルドで置き換える。
+# v* タグの push、またはバージョンを指定した手動実行では、そのバージョンのリリースを作る。
 # 外部からの Pull Request では実行しない（署名用の鍵を使うため）。
 on:
   push:
@@ -20,6 +20,11 @@ on:
 
 permissions:
   contents: write
+
+# 同じ ref への新しい push があれば、古い実行は取り消す
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -50,7 +55,10 @@ jobs:
             echo "APK_NAME=android-skk-$TAG.apk" >> "$GITHUB_ENV"
           else
             echo "VERSION_NAME=0.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-            echo "APK_NAME=android-skk-build$GITHUB_RUN_NUMBER.apk" >> "$GITHUB_ENV"
+            echo "APK_NAME=android-skk.apk" >> "$GITHUB_ENV"
+            if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              echo "PUBLISH_LATEST=true" >> "$GITHUB_ENV"
+            fi
           fi
 
       - name: Restore signing keystore
@@ -97,4 +105,17 @@ jobs:
           gh release create "$RELEASE_TAG" "$APK_NAME" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TAG" \
+            --latest=false \
             --notes "SKK dictionary is not included."
+
+      - name: Publish latest build
+        if: env.PUBLISH_LATEST == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest "$APK_NAME" \
+            --target "$GITHUB_SHA" \
+            --title "latest (build $GITHUB_RUN_NUMBER)" \
+            --latest \
+            --notes "Built from ${GITHUB_SHA::7}. SKK dictionary is not included."
