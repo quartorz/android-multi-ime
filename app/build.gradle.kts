@@ -14,7 +14,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "red.quart.androidskk"
+        applicationId = "red.quart.multiime"
         minSdk = 29
         targetSdk = 36
         versionCode = buildNumber

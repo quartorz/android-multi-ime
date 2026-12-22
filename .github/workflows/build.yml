@@ -1,11 +1,11 @@
 name: Build APK
 
-# main への push では、リリース "latest" を最新のビルドで置き換える。
+# master への push では、リリース "latest" を最新のビルドで置き換える。
 # v* タグの push、またはバージョンを指定した手動実行では、そのバージョンのリリースを作る。
 # 外部からの Pull Request では実行しない（署名用の鍵を使うため）。
 on:
   push:
-    branches: [main]
+    branches: [master]
     tags: ['v*']
     paths-ignore:
       - '**.md'
@@ -52,11 +52,11 @@ jobs:
           if [ -n "$TAG" ]; then
             echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
             echo "VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
-            echo "APK_NAME=android-skk-$TAG.apk" >> "$GITHUB_ENV"
+            echo "APK_NAME=android-multi-ime-$TAG.apk" >> "$GITHUB_ENV"
           else
             echo "VERSION_NAME=0.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-            echo "APK_NAME=android-skk.apk" >> "$GITHUB_ENV"
-            if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "APK_NAME=android-multi-ime.apk" >> "$GITHUB_ENV"
+            if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/master" ]; then
               echo "PUBLISH_LATEST=true" >> "$GITHUB_ENV"
             fi
           fi
@@ -93,7 +93,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-skk-${{ github.run_number }}
+          name: android-multi-ime-${{ github.run_number }}
           path: ${{ env.APK_NAME }}
           retention-days: 7
 

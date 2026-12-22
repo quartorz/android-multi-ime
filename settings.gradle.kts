@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "android-skk"
+rootProject.name = "android-multi-ime"
 include(":app")
 include(":skk-core")
