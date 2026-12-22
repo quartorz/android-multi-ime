@@ -87,6 +87,18 @@ class MainActivity : Activity() {
             toast("組み込みの変換表に戻しました")
         })
 
+        root.addView(TextView(this).apply {
+            text = "倉頡"
+            setPadding(0, pad, 0, pad / 2)
+        })
+        lateinit var versionButton: Button
+        fun versionText() = "倉頡の版: 第${if (CangjieRepository.version(this) == 3) "三" else "五"}代（押すと切り替え）"
+        versionButton = button(versionText()) {
+            CangjieRepository.setVersion(this, if (CangjieRepository.version(this) == 3) 5 else 3)
+            versionButton.text = versionText()
+        }
+        root.addView(versionButton)
+
         setContentView(ScrollView(this).apply { addView(root) })
         DictionaryRepository.addListener(dictionaryListener)
         updateStatus()

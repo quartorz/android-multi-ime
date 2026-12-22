@@ -1,6 +1,16 @@
 # android-multi-ime
 
-Android 用の多言語入力（IME）。日本語は SKK 方式で入力する。
+物理キーボードで使う Android 用の多言語入力（IME）。
+
+- 日本語: SKK
+- 中国語: 倉頡（第三代・第五代）
+- アラビア語: Arabic (101) 配列
+
+## 操作
+
+- Shift+Space / Ctrl+Space: 入力方式を切り替える
+- Ctrl+J: 倉頡・アラビア語で英数入力と切り替える
+- 倉頡: スペースで変換、1〜9 で候補を選択、`-` と `=` でページ移動
 
 ## インストール
 
@@ -9,7 +19,9 @@ Android 用の多言語入力（IME）。日本語は SKK 方式で入力する�
 
 ## 辞書
 
-SKK 辞書は同梱していない。
+SKK 辞書は同梱していない。アプリからダウンロードするか、ファイルを読み込む。
+
+倉頡の表は [ibus-table-chinese](https://github.com/mike-fabian/ibus-table-chinese) のものを同梱している。
 
 ## ビルド
 

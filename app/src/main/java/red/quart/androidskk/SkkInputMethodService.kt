@@ -10,12 +10,18 @@ import android.view.WindowInsets
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import red.quart.androidskk.core.ArabicEngine
+import red.quart.androidskk.core.AsciiToggleEngine
+import red.quart.androidskk.core.CangjieEngine
 import red.quart.androidskk.core.CombinedDictionary
 import red.quart.androidskk.core.EmptyDictionary
 import red.quart.androidskk.core.HandleResult
+import red.quart.androidskk.core.InputEngine
 import red.quart.androidskk.core.InputMode
 import red.quart.androidskk.core.KeyInput
 import red.quart.androidskk.core.SkkEngine
@@ -23,7 +29,23 @@ import red.quart.androidskk.core.SpecialKey
 
 class SkkInputMethodService : InputMethodService() {
 
-    private lateinit var engine: SkkEngine
+    private lateinit var skk: SkkEngine
+    private val cangjie = AsciiToggleEngine(CangjieEngine { CangjieRepository.table })
+    private val arabic = AsciiToggleEngine(ArabicEngine())
+
+    private var method = InputMethodKind.SKK
+
+    /** URL 欄など、入力方式にかかわらず SKK の英数モードで始める欄にいるか。 */
+    private var asciiField = false
+
+    private val engine: InputEngine
+        get() = when {
+            asciiField -> skk
+            method == InputMethodKind.CANGJIE -> cangjie
+            method == InputMethodKind.ARABIC -> arabic
+            else -> skk
+        }
+
     private var strip: CandidateStripView? = null
     private var stripShown = false
 
@@ -47,8 +69,8 @@ class SkkInputMethodService : InputMethodService() {
     private val dictionaryListener: () -> Unit = {
         if (appliedRomajiTable !== DictionaryRepository.romajiTable) {
             appliedRomajiTable = DictionaryRepository.romajiTable
-            engine.setRomajiTable(appliedRomajiTable)
             clearComposing()
+            skk.setRomajiTable(appliedRomajiTable)
         }
         updateStrip()
     }
@@ -59,16 +81,24 @@ class SkkInputMethodService : InputMethodService() {
         DictionaryRepository.init(this)
         DictionaryRepository.addListener(dictionaryListener)
         appliedRomajiTable = DictionaryRepository.romajiTable
-        engine = SkkEngine(
+        skk = SkkEngine(
             CombinedDictionary(DictionaryRepository.user) { DictionaryRepository.system ?: EmptyDictionary },
             DictionaryRepository.user,
             romajiTable = appliedRomajiTable,
         )
         modeIndicator = ModeIndicator(this)
+        CangjieRepository.onLoaded = {
+            clearComposing()
+            updateStrip()
+        }
+        getSystemService(InputMethodManager::class.java).currentInputMethodSubtype?.let {
+            selectMethod(InputMethodKind.fromLanguageTag(it.languageTag) ?: method)
+        }
     }
 
     override fun onDestroy() {
         DictionaryRepository.removeListener(dictionaryListener)
+        CangjieRepository.onLoaded = null
         DictionaryRepository.flushUser()
         super.onDestroy()
     }
@@ -115,12 +145,12 @@ class SkkInputMethodService : InputMethodService() {
         val inputClass = attribute.inputType and InputType.TYPE_MASK_CLASS
         val variation = attribute.inputType and InputType.TYPE_MASK_VARIATION
         passThrough = inputClass != InputType.TYPE_CLASS_TEXT
-        val asciiField = inputClass == InputType.TYPE_CLASS_TEXT && variation in ASCII_VARIATIONS
+        asciiField = inputClass == InputType.TYPE_CLASS_TEXT && variation in ASCII_VARIATIONS
         if (asciiField) {
-            if (modeBeforeAsciiField == null) modeBeforeAsciiField = engine.mode
-            engine.setMode(InputMode.ASCII)
+            if (modeBeforeAsciiField == null) modeBeforeAsciiField = skk.mode
+            skk.setMode(InputMode.ASCII)
         } else {
-            modeBeforeAsciiField?.let { engine.setMode(it) }
+            modeBeforeAsciiField?.let { skk.setMode(it) }
             modeBeforeAsciiField = null
         }
 
@@ -184,14 +214,50 @@ class SkkInputMethodService : InputMethodService() {
         if (!isInputAreaVisible() && stripShown) outInsets.contentTopInsets = outInsets.visibleTopInsets
     }
 
+    /** システムの言語切り替えに合わせる。 */
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        InputMethodKind.fromLanguageTag(newSubtype.languageTag)?.let { switchMethod(it) }
+    }
+
+    private fun selectMethod(newMethod: InputMethodKind) {
+        method = newMethod
+        if (newMethod == InputMethodKind.CANGJIE) CangjieRepository.load(this)
+    }
+
+    /** 入力途中の内容を確定してから、入力方式を切り替える。 */
+    private fun switchMethod(newMethod: InputMethodKind) {
+        if (newMethod == method && !asciiField) return
+        apply(engine.handle(KeyInput.OTHER))
+        clearComposing()
+        asciiField = false
+        selectMethod(newMethod)
+        updateStrip()
+        strip?.let { modeIndicator.show(it, engine.modeLabel) }
+    }
+
+    /** Shift+Space と Ctrl+Space。 */
+    private fun isSwitchKey(event: KeyEvent): Boolean =
+        event.keyCode == KeyEvent.KEYCODE_SPACE &&
+            event.isShiftPressed != event.isCtrlPressed &&
+            !event.isAltPressed && !event.isMetaPressed
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
+        if (isSwitchKey(event)) {
+            if (event.repeatCount == 0) {
+                restoreHiddenStrip()
+                switchMethod(method.next())
+            }
+            consumedKeys += keyCode
+            return true
+        }
         val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
-        val modeBefore = engine.mode
+        val modeBefore = engine.modeLabel
         val result = engine.handle(key)
         if (result.consumed || (event.isPrintingKey && !event.isCtrlPressed)) restoreHiddenStrip()
         apply(result)
-        if (engine.mode != modeBefore) strip?.let { modeIndicator.show(it, engine.mode.label) }
+        if (engine.modeLabel != modeBefore) strip?.let { modeIndicator.show(it, engine.modeLabel) }
         if (result.consumed) {
             consumedKeys += keyCode
             return true
@@ -272,7 +338,7 @@ class SkkInputMethodService : InputMethodService() {
         val view = strip ?: return
         val state = engine.stripState()
         view.update(
-            if (DictionaryRepository.system == null && state.message == null && state.candidates.isEmpty()) {
+            if (engine === skk && DictionaryRepository.system == null && state.message == null && state.candidates.isEmpty()) {
                 state.copy(message = "辞書が未設定です（アプリから設定）")
             } else {
                 state
@@ -291,13 +357,18 @@ class SkkInputMethodService : InputMethodService() {
         if (event.isCtrlPressed) {
             val unicode = event.getUnicodeChar(event.metaState and KeyEvent.META_CTRL_MASK.inv())
             if (unicode == 0 || unicode and KeyCharacterMapCombining != 0) return null
-            return KeyInput.ctrl(unicode.toChar().lowercaseChar())
+            return KeyInput(
+                char = unicode.toChar().lowercaseChar(),
+                ctrl = true,
+                shift = event.isShiftPressed,
+                scanCode = event.scanCode,
+            )
         }
         val unicode = event.getUnicodeChar(event.metaState)
         if (unicode == 0 || unicode and KeyCharacterMapCombining != 0) return KeyInput(special = SpecialKey.OTHER)
         val c = unicode.toChar()
         if (c == '\t' || c.isISOControl()) return KeyInput(special = SpecialKey.OTHER)
-        return KeyInput.of(c)
+        return KeyInput(char = c, shift = event.isShiftPressed, scanCode = event.scanCode)
     }
 
     private fun button(label: String, onClick: () -> Unit): Button =

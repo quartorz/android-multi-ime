@@ -12,11 +12,14 @@ enum class SpecialKey { ENTER, BACKSPACE, ESCAPE, OTHER }
 /**
  * キー入力。[char] は Shift を反映した文字（大文字なら Shift 付き）。
  * Ctrl 付きのときは [char] に小文字を入れ、[ctrl] を true にする。
+ * [scanCode] は Linux のキーコードで、キーの物理的な位置を表す。不明なら 0。
  */
 data class KeyInput(
     val char: Char? = null,
     val special: SpecialKey? = null,
     val ctrl: Boolean = false,
+    val shift: Boolean = false,
+    val scanCode: Int = 0,
 ) {
     companion object {
         fun of(c: Char) = KeyInput(char = c)
@@ -49,7 +52,7 @@ class SkkEngine(
     private val userDictionary: UserDictionary,
     initialMode: InputMode = InputMode.HIRAGANA,
     private var romajiTable: Map<String, String> = RomajiTable.DEFAULT,
-) {
+) : InputEngine {
     private enum class Phase { NORMAL, PREEDIT, CONVERT, REGISTER }
 
     var mode: InputMode = initialMode
@@ -76,10 +79,12 @@ class SkkEngine(
     private var child: SkkEngine? = null
     private val registeringWord = StringBuilder()
 
-    val isComposing: Boolean
+    override val modeLabel: String get() = mode.label
+
+    override val isComposing: Boolean
         get() = phase != Phase.NORMAL || romaji.pending.isNotEmpty()
 
-    fun handle(key: KeyInput): HandleResult {
+    override fun handle(key: KeyInput): HandleResult {
         out.setLength(0)
         val consumed = when (phase) {
             Phase.NORMAL -> handleNormal(key)
@@ -91,7 +96,7 @@ class SkkEngine(
     }
 
     /** 候補一覧から [candidateIndex] 番目を選んで確定する（タップ用）。 */
-    fun selectCandidate(candidateIndex: Int): HandleResult {
+    override fun selectCandidate(candidateIndex: Int): HandleResult {
         out.setLength(0)
         when (phase) {
             Phase.CONVERT -> if (candidateIndex in candidates.indices) {
@@ -105,7 +110,7 @@ class SkkEngine(
     }
 
     /** 入力途中の状態をすべて捨てる。入力モードは保つ。 */
-    fun reset() {
+    override fun reset() {
         phase = Phase.NORMAL
         romaji.clear()
         clearPreedit()
@@ -125,7 +130,7 @@ class SkkEngine(
         mode = newMode
     }
 
-    val composingText: String
+    override val composingText: String
         get() = when (phase) {
             Phase.NORMAL -> romaji.pending
             Phase.PREEDIT -> buildString {
@@ -138,7 +143,7 @@ class SkkEngine(
             Phase.REGISTER -> "[" + registrationTitle() + "]" + registeringWord + child!!.composingText
         }
 
-    fun stripState(): StripState = when (phase) {
+    override fun stripState(): StripState = when (phase) {
         Phase.REGISTER -> {
             val childState = child!!.stripState()
             childState.copy(message = childState.message ?: "辞書登録: ${registrationTitle()}")

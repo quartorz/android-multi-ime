@@ -3,4 +3,6 @@
     <string name="app_name">Multi IME</string>
     <string name="ime_name">Multi IME</string>
     <string name="subtype_ja">日本語 (SKK)</string>
+    <string name="subtype_zh">中国語 (倉頡)</string>
+    <string name="subtype_ar">アラビア語</string>
 </resources>

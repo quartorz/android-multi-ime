@@ -6,4 +6,14 @@
         android:imeSubtypeMode="keyboard"
         android:label="@string/subtype_ja"
         android:languageTag="ja-JP" />
+    <subtype
+        android:imeSubtypeLocale="zh_TW"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/subtype_zh"
+        android:languageTag="zh-Hant" />
+    <subtype
+        android:imeSubtypeLocale="ar"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/subtype_ar"
+        android:languageTag="ar" />
 </input-method>
