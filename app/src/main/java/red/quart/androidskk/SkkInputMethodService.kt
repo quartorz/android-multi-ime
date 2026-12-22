@@ -155,10 +155,15 @@ class SkkInputMethodService : InputMethodService() {
         updateStripPadding()
     }
 
+    override fun updateInputViewShown() {
+        super.updateInputViewShown()
+        updateStripPadding()
+    }
+
     override fun onComputeInsets(outInsets: InputMethodService.Insets) {
         super.onComputeInsets(outInsets)
         // 物理キーボード使用時（帯だけを表示するとき）も、アプリの表示を帯の上までにする
-        if (!isInputViewShown && stripShown) outInsets.contentTopInsets = outInsets.visibleTopInsets
+        if (!isInputAreaVisible() && stripShown) outInsets.contentTopInsets = outInsets.visibleTopInsets
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -220,9 +225,16 @@ class SkkInputMethodService : InputMethodService() {
     /** 帯だけを表示するとき（画面の一番下にあるとき）は、ナビゲーションバーの分の余白を取る。 */
     private fun updateStripPadding() {
         val view = strip ?: return
-        view.padForNavigationBar = !isInputViewShown
+        view.padForNavigationBar = !isInputAreaVisible()
         view.requestApplyInsets()
     }
+
+    /**
+     * 画面キーボードの領域が表示されているか。
+     * isInputViewShown は帯だけを表示しているときも true になるので、この判定には使えない。
+     */
+    private fun isInputAreaVisible(): Boolean =
+        window?.window?.findViewById<View>(android.R.id.inputArea)?.visibility == View.VISIBLE
 
     private fun updateStrip() {
         val view = strip ?: return

@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
-import android.view.WindowManager
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -74,7 +73,6 @@ class CandidateStripView(
     }
 
     fun update(state: StripState) {
-        applyBottomPadding()
         modeLabel.text = state.modeLabel
         items.removeAllViews()
         var selectedView: View? = null
@@ -117,20 +115,8 @@ class CandidateStripView(
     }
 
     private fun applyBottomPadding() {
-        val bottom = if (padForNavigationBar) maxOf(navigationBarHeight, systemNavigationBarHeight()) else 0
+        val bottom = if (padForNavigationBar) navigationBarHeight else 0
         if (paddingBottom != bottom) setPadding(0, 0, 0, bottom)
-    }
-
-    /**
-     * 画面全体から見たナビゲーションバー（タブレットではタスクバーを含む）の高さ。
-     * IME のビューには画面端の情報が届かない場合があるので、こちらも使う。
-     */
-    private fun systemNavigationBarHeight(): Int {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
-        val windowManager = context.getSystemService(WindowManager::class.java) ?: return 0
-        return windowManager.currentWindowMetrics.windowInsets
-            .getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.tappableElement())
-            .bottom
     }
 
     private fun dp(v: Int) = (v * density).toInt()
