@@ -105,7 +105,12 @@ class SkkInputMethodService : InputMethodService() {
     private fun togglePrivateMode() {
         if (!privateField) settings.privateMode = !settings.privateMode
         updateStrip()
-        strip?.let { modeIndicator.show(it, if (privateMode) "🔒" else "🔓") }
+        val label = when {
+            privateField -> "🔒 この欄では常に学習オフ"
+            settings.privateMode -> "🔒 学習オフ"
+            else -> "学習オン"
+        }
+        strip?.let { modeIndicator.show(it, label) }
     }
 
     /** Ctrl+Shift+J。 */
