@@ -54,6 +54,12 @@ class SkkInputMethodService : InputMethodService() {
     /** 読みを外部に送ってよい欄か。 */
     private var remoteAllowed = false
 
+    /** パスワード欄や、アプリが学習を禁止している欄か。 */
+    private var privateField = false
+
+    private val privateMode: Boolean
+        get() = privateField || settings.privateMode
+
     private val dictionaryListener: () -> Unit = {
         if (appliedRomajiTable !== DictionaryRepository.romajiTable) {
             appliedRomajiTable = DictionaryRepository.romajiTable
@@ -74,7 +80,8 @@ class SkkInputMethodService : InputMethodService() {
             CombinedDictionary(DictionaryRepository.user) { DictionaryRepository.system ?: EmptyDictionary },
             DictionaryRepository.user,
             romajiTable = appliedRomajiTable,
-            remoteLookupEnabled = { remoteAllowed && settings.googleInput },
+            remoteLookupEnabled = { remoteAllowed && !privateMode && settings.googleInput },
+            learningEnabled = { !privateMode },
         )
         modeIndicator = ModeIndicator(this)
     }
@@ -89,7 +96,22 @@ class SkkInputMethodService : InputMethodService() {
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onCreateCandidatesView(): View =
-        CandidateStripView(this) { index -> apply(engine.selectCandidate(index)) }.also { strip = it }
+        CandidateStripView(
+            this,
+            onModeLabelClick = ::togglePrivateMode,
+            onCandidateSelected = { index -> apply(engine.selectCandidate(index)) },
+        ).also { strip = it }
+
+    private fun togglePrivateMode() {
+        if (!privateField) settings.privateMode = !settings.privateMode
+        updateStrip()
+        strip?.let { modeIndicator.show(it, if (privateMode) "🔒" else "🔓") }
+    }
+
+    /** Ctrl+Shift+J。 */
+    private fun isPrivateModeKey(event: KeyEvent): Boolean =
+        event.keyCode == KeyEvent.KEYCODE_J && event.isCtrlPressed && event.isShiftPressed &&
+            !event.isAltPressed && !event.isMetaPressed
 
     override fun onCreateInputView(): View {
         val density = resources.displayMetrics.density
@@ -129,8 +151,9 @@ class SkkInputMethodService : InputMethodService() {
         val variation = attribute.inputType and InputType.TYPE_MASK_VARIATION
         passThrough = inputClass != InputType.TYPE_CLASS_TEXT
         val asciiField = inputClass == InputType.TYPE_CLASS_TEXT && variation in ASCII_VARIATIONS
-        remoteAllowed = !asciiField &&
-            attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
+        remoteAllowed = !asciiField
+        privateField = variation in PASSWORD_VARIATIONS && inputClass == InputType.TYPE_CLASS_TEXT ||
+            attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         if (asciiField) {
             if (modeBeforeAsciiField == null) modeBeforeAsciiField = engine.mode
             engine.setMode(InputMode.ASCII)
@@ -201,6 +224,14 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
+        if (isPrivateModeKey(event)) {
+            if (event.repeatCount == 0) {
+                restoreHiddenStrip()
+                togglePrivateMode()
+            }
+            consumedKeys += keyCode
+            return true
+        }
         val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
         val modeBefore = engine.mode
         val result = engine.handle(key)
@@ -302,6 +333,7 @@ class SkkInputMethodService : InputMethodService() {
             } else {
                 state
             },
+            privateMode,
         )
     }
 
@@ -336,13 +368,16 @@ class SkkInputMethodService : InputMethodService() {
     companion object {
         private const val KeyCharacterMapCombining = android.view.KeyCharacterMap.COMBINING_ACCENT
 
-        private val ASCII_VARIATIONS = setOf(
-            InputType.TYPE_TEXT_VARIATION_URI,
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        private val PASSWORD_VARIATIONS = setOf(
             InputType.TYPE_TEXT_VARIATION_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )
+
+        private val ASCII_VARIATIONS = PASSWORD_VARIATIONS + setOf(
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
         )
     }
 }

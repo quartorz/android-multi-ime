@@ -51,6 +51,8 @@ class SkkEngine(
     private var romajiTable: Map<String, String> = RomajiTable.DEFAULT,
     /** 辞書に候補がないとき、[remoteQuery] で外部に問い合わせるか。 */
     private val remoteLookupEnabled: () -> Boolean = { false },
+    /** 確定・登録した語をユーザー辞書に記録するか。 */
+    private val learningEnabled: () -> Boolean = { true },
 ) {
     private enum class Phase { NORMAL, PREEDIT, SEARCH, CONVERT, REGISTER }
 
@@ -541,7 +543,7 @@ class SkkEngine(
 
     private fun commitCandidate() {
         val word = candidates[index].word
-        userDictionary.record(convKey, word)
+        if (learningEnabled()) userDictionary.record(convKey, word)
         out.append(word).append(kana(convOkuri))
         finishConversion()
     }
@@ -572,6 +574,7 @@ class SkkEngine(
             userDictionary,
             romajiTable = romajiTable,
             remoteLookupEnabled = remoteLookupEnabled,
+            learningEnabled = learningEnabled,
         )
         registeringWord.setLength(0)
     }
@@ -616,7 +619,7 @@ class SkkEngine(
             cancelRegistration()
             return
         }
-        userDictionary.record(convKey, word)
+        if (learningEnabled()) userDictionary.record(convKey, word)
         out.append(word).append(kana(convOkuri))
         finishConversion()
     }
