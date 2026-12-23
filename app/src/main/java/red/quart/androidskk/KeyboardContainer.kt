@@ -22,6 +22,7 @@ import android.view.WindowInsets
 class KeyboardContainer(
     context: Context,
     private val keyboard: SoftKeyboardView,
+    private val handwritingPad: View,
     val bar: StripBar,
     private val settings: KeyboardSettings,
 ) : ViewGroup(context) {
@@ -45,6 +46,14 @@ class KeyboardContainer(
     /** 浮かせたキーボードの範囲。 */
     val panel = Rect()
 
+    /** キーボードの代わりに手書き欄を表示するか。 */
+    var showHandwriting = false
+        set(value) {
+            field = value
+            keyboard.visibility = if (value) INVISIBLE else VISIBLE
+            handwritingPad.visibility = if (value) VISIBLE else INVISIBLE
+        }
+
     var floating = false
         set(value) {
             field = value
@@ -59,6 +68,7 @@ class KeyboardContainer(
         addView(topHandle)
         addView(bar)
         addView(keyboard)
+        addView(handwritingPad)
         addView(bottomHandle)
         setOnApplyWindowInsetsListener { _, insets ->
             val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -74,12 +84,14 @@ class KeyboardContainer(
             insets
         }
         floating = settings.floating
+        showHandwriting = false
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         if (!floating) {
             keyboard.measure(exactly(width), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            measureHandwritingPad(navigationBarHeight)
             setMeasuredDimension(width, keyboard.measuredHeight)
             return
         }
@@ -94,15 +106,23 @@ class KeyboardContainer(
         topHandle.measure(exactly(panelWidth), exactly(px(HANDLE_DP)))
         bar.measure(exactly(panelWidth), exactly(px(BAR_DP)))
         keyboard.measure(exactly(panelWidth), exactly(px(placement.keysHeight)))
+        measureHandwritingPad(0)
         bottomHandle.measure(exactly(panelWidth), exactly(px(HANDLE_DP)))
         val x = px(placement.x)
         val y = px(placement.y)
         panel.set(x, y, x + panelWidth, y + px(placement.keysHeight) + px(BAR_DP) + 2 * px(HANDLE_DP))
     }
 
+    /** 手書き欄はキーボードと同じ大きさにする。 */
+    private fun measureHandwritingPad(bottomPadding: Int) {
+        handwritingPad.setPadding(0, 0, 0, bottomPadding)
+        handwritingPad.measure(exactly(keyboard.measuredWidth), exactly(keyboard.measuredHeight))
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         if (!floating) {
             keyboard.layout(0, 0, r - l, b - t)
+            handwritingPad.layout(0, 0, r - l, b - t)
             return
         }
         var y = panel.top
@@ -110,6 +130,7 @@ class KeyboardContainer(
             view.layout(panel.left, y, panel.right, y + view.measuredHeight)
             y += view.measuredHeight
         }
+        handwritingPad.layout(keyboard.left, keyboard.top, keyboard.right, keyboard.bottom)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

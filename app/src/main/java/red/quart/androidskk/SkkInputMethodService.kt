@@ -68,6 +68,13 @@ class SkkInputMethodService : InputMethodService() {
         override val method get() = service.method
         override val passThrough get() = service.passThrough
         override val stripShown get() = service.stripShown
+        override val handwritingAllowed get() = service.stripShown && !passwordField
+        override val privateMode get() = service.privateMode
+        override fun finishComposing() {
+            apply(engine.handle(KeyInput.OTHER))
+            clearComposing()
+        }
+        override fun refreshStrip() = updateStrip()
         override fun createStrip() = service.createStrip()
         override fun switchToNextMethod() = switchMethod(service.method.next())
         override fun togglePrivateMode() = service.togglePrivateMode()
@@ -91,6 +98,8 @@ class SkkInputMethodService : InputMethodService() {
 
     /** 読みを外部に送ってよい欄か。 */
     private var remoteAllowed = false
+
+    private var passwordField = false
 
     /** パスワード欄や、アプリが学習を禁止している欄か。 */
     private var privateField = false
@@ -134,6 +143,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onDestroy() {
         googleLookup.shutdown()
+        softKeyboard.close()
         DictionaryRepository.removeListener(dictionaryListener)
         CangjieRepository.onLoaded = null
         DictionaryRepository.flushUser()
@@ -156,11 +166,13 @@ class SkkInputMethodService : InputMethodService() {
             updateStripPadding()
         }
 
-    private fun createStrip() =
+    private fun createStrip(): CandidateStripView =
         CandidateStripView(
             this,
             onModeLabelClick = ::togglePrivateMode,
-            onCandidateSelected = { index -> apply(engine.selectCandidate(index)) },
+            onCandidateSelected = { index ->
+                if (!softKeyboard.selectHandwriting(index)) apply(engine.selectCandidate(index))
+            },
         )
 
     private fun togglePrivateMode() {
@@ -182,6 +194,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        if (!restarting) softKeyboard.cancelHandwriting()
         engine.reset()
         shownComposing = ""
         consumedKeys.clear()
@@ -191,7 +204,8 @@ class SkkInputMethodService : InputMethodService() {
         passThrough = inputClass != InputType.TYPE_CLASS_TEXT
         asciiField = inputClass == InputType.TYPE_CLASS_TEXT && variation in ASCII_VARIATIONS
         remoteAllowed = !asciiField
-        privateField = variation in PASSWORD_VARIATIONS && inputClass == InputType.TYPE_CLASS_TEXT ||
+        passwordField = variation in PASSWORD_VARIATIONS && inputClass == InputType.TYPE_CLASS_TEXT
+        privateField = passwordField ||
             attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         if (asciiField) {
             if (modeBeforeAsciiField == null) modeBeforeAsciiField = skk.mode
@@ -309,6 +323,7 @@ class SkkInputMethodService : InputMethodService() {
             consumedKeys += keyCode
             return true
         }
+        if (!KeyEvent.isModifierKey(keyCode) && keyCode != KeyEvent.KEYCODE_BACK) softKeyboard.commitHandwriting()
         val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
         val modeBefore = engine.modeLabel
         val result = engine.handle(key)
@@ -402,6 +417,7 @@ class SkkInputMethodService : InputMethodService() {
         if (engine === skk && DictionaryRepository.system == null && state.message == null && state.candidates.isEmpty()) {
             state = state.copy(message = "辞書が未設定です（アプリから設定）")
         }
+        softKeyboard.handwritingState()?.let { state = it }
         strip?.update(state, privateMode)
         softKeyboard.updateStrip(state, privateMode)
     }

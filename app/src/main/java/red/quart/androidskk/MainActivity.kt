@@ -123,7 +123,18 @@ class MainActivity : Activity() {
         }
         root.addView(versionButton)
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        root.addView(HandwritingSettingsView(this))
+
+        setContentView(ScrollView(this).apply {
+            addView(root)
+            // 一番下までスクロールしたとき、ナビゲーションバーやキーボードに隠れないようにする
+            clipToPadding = false
+            setOnApplyWindowInsetsListener { view, insets ->
+                @Suppress("DEPRECATION")
+                view.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
+                insets
+            }
+        })
         DictionaryRepository.addListener(dictionaryListener)
         updateStatus()
     }

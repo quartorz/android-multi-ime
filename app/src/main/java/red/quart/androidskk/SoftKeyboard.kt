@@ -31,13 +31,29 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
         /** 帯を表示する欄か。 */
         val stripShown: Boolean
 
+        /** 手書きを使える欄か。 */
+        val handwritingAllowed: Boolean
+        val privateMode: Boolean
+
         fun handleKey(key: KeyInput): HandleResult
+
+        /** 入力途中の内容を確定する。 */
+        fun finishComposing()
+        fun refreshStrip()
         fun createStrip(): CandidateStripView
         fun switchToNextMethod()
         fun togglePrivateMode()
     }
 
     private val settings by lazy { KeyboardSettings(service) }
+    private val handwriting = Handwriting(service, HandwritingHost())
+
+    /** 利用者が手書きを選んでいるか。 */
+    private var handwritingSelected = false
+
+    /** 手書き欄を表示しているか。 */
+    private var handwritingShown = false
+
     private var view: SoftKeyboardView? = null
     private var container: KeyboardContainer? = null
 
@@ -52,12 +68,12 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
         view = keyboard
         update()
         val bar = createBar().apply { strip.padForNavigationBar = false }
-        return KeyboardContainer(service, keyboard, bar, settings).also { container = it }
+        return KeyboardContainer(service, keyboard, handwriting.createView(), bar, settings).also { container = it }
     }
 
     fun createDockedBar(): StripBar = createBar().also { dockedBar = it }
 
-    private fun createBar() = StripBar(service, host.createStrip(), ::toggleShown, ::toggleFloating)
+    private fun createBar() = StripBar(service, host.createStrip(), ::toggleShown, ::toggleFloating, ::toggleHandwriting)
 
     /** 画面キーボードを表示するか。[default] はシステムの判断。 */
     fun evaluateShown(default: Boolean): Boolean = when (userShown) {
@@ -72,7 +88,71 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
         userShown = null
     }
 
+    private fun isHandwriting() =
+        handwritingSelected && host.handwritingAllowed && service.isKeyboardVisible()
+
+    private fun toggleHandwriting() {
+        if (isHandwriting()) {
+            handwriting.commitPending()
+            handwriting.cancel()
+            handwritingSelected = false
+        } else {
+            handwritingSelected = true
+            if (!service.isKeyboardVisible()) userShown = true
+        }
+        service.updateInputViewShown()
+        host.refreshStrip()
+    }
+
+    /** 手書きの候補が出ていれば確定する。物理キーで打ち始めたときなどに呼ぶ。 */
+    fun commitHandwriting() = handwriting.commitPending()
+
+    fun cancelHandwriting() = handwriting.cancel()
+
+    /** 手書きの候補を選ぶ。手書き中でなければ false。 */
+    fun selectHandwriting(index: Int): Boolean {
+        if (handwritingState() == null) return false
+        handwriting.select(index)
+        return true
+    }
+
+    /** 帯に出す手書きの状態。手書き中でなければ null。 */
+    fun handwritingState(): StripState? =
+        if (isHandwriting() && !host.engine.isComposing) handwriting.stripState() else null
+
+    fun close() = handwriting.close()
+
+    private inner class HandwritingHost : Handwriting.Host {
+        override fun textBeforeCursor(length: Int): String =
+            if (host.privateMode) {
+                ""
+            } else {
+                service.currentInputConnection?.getTextBeforeCursor(length, 0)?.toString().orEmpty()
+            }
+
+        override fun commit(text: String) {
+            service.currentInputConnection?.commitText(text, 1)
+        }
+
+        override fun finishComposing() = host.finishComposing()
+        override fun refresh() = host.refreshStrip()
+
+        override fun onPadKey(key: PadKey) {
+            val softKey = when (key) {
+                PadKey.BACKSPACE -> SoftKey(SoftKeyType.BACKSPACE)
+                PadKey.ENTER -> SoftKey(SoftKeyType.ENTER)
+                PadKey.SPACE -> SoftKey(SoftKeyType.SPACE, char = ' ', scanCode = 57)
+                PadKey.METHOD -> SoftKey(SoftKeyType.METHOD)
+                PadKey.KEYBOARD -> return toggleHandwriting()
+                PadKey.UNDO, PadKey.CLEAR -> return
+            }
+            onKey(softKey, shift = false, ctrl = false)
+        }
+    }
+
     private fun toggleShown() {
+        handwriting.commitPending()
+        handwriting.cancel()
         userShown = !service.isKeyboardVisible()
         service.updateInputViewShown()
     }
@@ -88,13 +168,20 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
     fun updateLayout() {
         val visible = service.isKeyboardVisible()
         val floating = settings.floating
+        val handwritingOrNull = if (host.handwritingAllowed) handwritingSelected else null
+        container?.showHandwriting = isHandwriting()
+        if (isHandwriting()) handwriting.show(HandwritingLanguage.of(host.method), recheck = false)
+        if (isHandwriting() != handwritingShown) {
+            handwritingShown = isHandwriting()
+            host.refreshStrip()
+        }
         dockedBar?.let {
             it.visibility = if (visible && floating) View.GONE else View.VISIBLE
-            it.updateButtons(visible, floating)
+            it.updateButtons(visible, floating, handwritingOrNull)
         }
         container?.bar?.let {
             it.strip.visibility = if (host.stripShown) View.VISIBLE else View.INVISIBLE
-            it.updateButtons(visible, floating)
+            it.updateButtons(visible, floating, handwritingOrNull)
         }
     }
 
@@ -122,6 +209,7 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
     fun startField() {
         update()
         view?.startField()
+        if (isHandwriting()) handwriting.show(HandwritingLanguage.of(host.method), recheck = true)
     }
 
     /** 入力方式やモードの変化を表示に反映する。 */
@@ -136,6 +224,7 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
             numberField = inputClass in NUMBER_CLASSES,
             kanaLabel = kanaLabel(),
         )
+        if (isHandwriting()) handwriting.show(HandwritingLanguage.of(host.method), recheck = false)
     }
 
     /** ひらがなで入力途中でなければ、英数に切り替えるキーになる。 */

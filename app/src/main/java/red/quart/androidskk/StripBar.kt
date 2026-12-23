@@ -15,10 +15,12 @@ class StripBar(
     val strip: CandidateStripView,
     onToggleKeyboard: () -> Unit,
     onToggleFloating: () -> Unit,
+    onToggleHandwriting: () -> Unit,
 ) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     private val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
+    private val handwritingButton = button(onToggleHandwriting)
     private val floatingButton = button(onToggleFloating)
     private val keyboardButton = button(onToggleKeyboard)
 
@@ -26,11 +28,17 @@ class StripBar(
         orientation = HORIZONTAL
         setBackgroundColor(if (dark) Color.rgb(0x22, 0x22, 0x22) else Color.rgb(0xF4, 0xF4, 0xF4))
         addView(strip, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(handwritingButton, LayoutParams(dp(48), dp(HEIGHT_DP)))
         addView(floatingButton, LayoutParams(dp(48), dp(HEIGHT_DP)))
         addView(keyboardButton, LayoutParams(dp(48), dp(HEIGHT_DP)))
     }
 
-    fun updateButtons(keyboardVisible: Boolean, floating: Boolean) {
+    /** @param handwriting 手書き欄を選んでいるか。手書きを使えない欄では null。 */
+    fun updateButtons(keyboardVisible: Boolean, floating: Boolean, handwriting: Boolean?) {
+        val writing = keyboardVisible && handwriting == true
+        handwritingButton.visibility = if (handwriting == null) View.GONE else View.VISIBLE
+        handwritingButton.setImageResource(if (writing) R.drawable.ic_keyboard_show else R.drawable.ic_handwriting)
+        handwritingButton.contentDescription = if (writing) "キーボードに戻る" else "手書き入力"
         keyboardButton.setImageResource(
             if (keyboardVisible) R.drawable.ic_keyboard_hide else R.drawable.ic_keyboard_show,
         )

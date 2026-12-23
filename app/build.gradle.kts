@@ -19,6 +19,9 @@ android {
         targetSdk = 36
         versionCode = buildNumber
         versionName = buildVersionName
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -58,4 +61,5 @@ kotlin {
 
 dependencies {
     implementation(project(":skk-core"))
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
 }
