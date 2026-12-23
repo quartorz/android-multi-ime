@@ -14,6 +14,11 @@ class KeyboardSettings(context: Context) {
         get() = preferences.getBoolean("floating", false)
         set(value) = preferences.edit().putBoolean("floating", value).apply()
 
+    /** 手書きの候補が出ているとき、次の字を書き始めたら確定するか。 */
+    var commitOnNextStroke: Boolean
+        get() = preferences.getBoolean("handwriting_commit_on_next_stroke", false)
+        set(value) = preferences.edit().putBoolean("handwriting_commit_on_next_stroke", value).apply()
+
     /** 浮かせたときの位置と大きさ。まだ決めていなければ null。 */
     fun placement(landscape: Boolean): Placement? {
         val prefix = prefix(landscape)

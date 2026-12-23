@@ -17,10 +17,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
-enum class PadKey(val label: String) {
+/** [writingLabel] は、書いた字があるときの表示。 */
+enum class PadKey(val label: String, val writingLabel: String = label) {
     UNDO("1画戻す"), CLEAR("全部消す"),
-    BACKSPACE("⌫"), ENTER("⏎"),
-    SPACE("スペース"), METHOD("方式"),
+    BACKSPACE("⌫"), ENTER("⏎", "確定"),
+    SPACE("スペース", "次候補"), METHOD("方式"),
     KEYBOARD("キーボード"),
 }
 
@@ -65,6 +66,16 @@ class HandwritingPad(
             messageView.visibility = if (value == null) GONE else VISIBLE
         }
 
+    private val keyViews = mutableListOf<KeyView>()
+
+    /** キーの表示を、書いた字があるときのものにするか。 */
+    var writing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            for (view in keyViews) view.updateLabel()
+        }
+
     init {
         orientation = HORIZONTAL
         setBackgroundColor(if (dark) Color.rgb(0x18, 0x18, 0x18) else Color.rgb(0xD8, 0xDB, 0xE0))
@@ -76,7 +87,11 @@ class HandwritingPad(
         addView(area, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).margins(4))
         for (row in PadKey.entries.chunked(2)) {
             val rowView = LinearLayout(context)
-            for (key in row) rowView.addView(KeyView(key), LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).margins(2))
+            for (key in row) {
+                val view = KeyView(key)
+                keyViews += view
+                rowView.addView(view, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).margins(2))
+            }
             keys.addView(rowView, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
         addView(keys, LayoutParams(0, LayoutParams.MATCH_PARENT))
@@ -111,12 +126,17 @@ class HandwritingPad(
         }
 
         init {
-            text = key.label
             gravity = Gravity.CENTER
             maxLines = 1
             setTextColor(inkColor)
-            setAutoSizeTextTypeUniformWithConfiguration(8, if (key.label.length == 1) 22 else 14, 1, TypedValue.COMPLEX_UNIT_SP)
             background = rounded(keyColor)
+            updateLabel()
+        }
+
+        fun updateLabel() {
+            val label = if (writing) key.writingLabel else key.label
+            setAutoSizeTextTypeUniformWithConfiguration(8, if (label.length == 1) 22 else 14, 1, TypedValue.COMPLEX_UNIT_SP)
+            text = label
         }
 
         @SuppressLint("ClickableViewAccessibility")

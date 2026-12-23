@@ -9,7 +9,12 @@ import red.quart.androidskk.core.Candidate
 import red.quart.androidskk.core.StripState
 
 /** 手書き入力。書いた字を認識して候補を出し、選ばれた候補を確定する。 */
-class Handwriting(private val context: Context, private val host: Host) {
+class Handwriting(
+    private val context: Context,
+    private val host: Host,
+    /** 候補が出ているとき、次の字を書き始めたら確定するか。 */
+    private val commitOnNextStroke: () -> Boolean,
+) {
 
     interface Host {
         /** カーソルの前の文字列。使えない欄では空文字列。 */
@@ -29,7 +34,14 @@ class Handwriting(private val context: Context, private val host: Host) {
     private val recognizeRunnable = Runnable { recognize() }
     private var pad: HandwritingPad? = null
     private var candidates: List<String> = emptyList()
+    private var selected = 0
     private var failed = false
+
+    /** 認識が終わったら先頭の候補で確定するか。 */
+    private var commitWhenRecognized = false
+
+    /** 1 画戻した直後か。次の画は同じ字の続きとして扱う。 */
+    private var undone = false
     private var language: HandwritingLanguage? = null
 
     /** 古い認識結果を捨てるための番号。 */
@@ -45,7 +57,7 @@ class Handwriting(private val context: Context, private val host: Host) {
     fun stripState() = StripState(
         modeLabel = "手書き",
         candidates = candidates.map { Candidate(it) },
-        selectedIndex = if (candidates.isEmpty()) -1 else 0,
+        selectedIndex = if (candidates.isEmpty()) -1 else selected,
         message = if (failed) "認識できませんでした" else null,
     )
 
@@ -68,11 +80,20 @@ class Handwriting(private val context: Context, private val host: Host) {
 
     /** 書いた字と候補を捨てる。 */
     fun cancel() {
+        invalidateResult()
+        undone = false
+        pad?.clear()
+        pad?.writing = false
+    }
+
+    /** 書いた字が変わったので、認識結果を捨てる。 */
+    private fun invalidateResult() {
         generation++
         handler.removeCallbacks(recognizeRunnable)
-        pad?.clear()
         candidates = emptyList()
+        selected = 0
         failed = false
+        commitWhenRecognized = false
     }
 
     fun select(index: Int) {
@@ -82,8 +103,8 @@ class Handwriting(private val context: Context, private val host: Host) {
         host.refresh()
     }
 
-    /** 候補が出ていれば、先頭の候補で確定する。 */
-    fun commitPending() = select(0)
+    /** 候補が出ていれば、選択中の候補で確定する。 */
+    fun commitPending() = select(selected)
 
     fun close() {
         cancel()
@@ -91,14 +112,17 @@ class Handwriting(private val context: Context, private val host: Host) {
     }
 
     private fun onStrokeStart() {
-        commitPending()
+        if (commitOnNextStroke() && !undone) commitPending()
+        undone = false
         if (pad?.strokes?.isEmpty() == true) host.finishComposing()
-        generation++
-        handler.removeCallbacks(recognizeRunnable)
-        failed = false
+        val hadResult = candidates.isNotEmpty() || failed
+        invalidateResult()
+        pad?.writing = true
+        if (hadResult) host.refresh()
     }
 
     private fun onStrokeEnd() {
+        pad?.writing = pad?.strokes?.isNotEmpty() == true
         if (pad?.strokes?.isNotEmpty() == true) handler.postDelayed(recognizeRunnable, RECOGNIZE_DELAY_MS)
     }
 
@@ -117,8 +141,10 @@ class Handwriting(private val context: Context, private val host: Host) {
         ) { result ->
             if (current == generation) {
                 candidates = result.orEmpty()
+                selected = 0
                 failed = candidates.isEmpty()
-                host.refresh()
+                if (commitWhenRecognized && !failed) commitPending() else host.refresh()
+                commitWhenRecognized = false
             }
         }
     }
@@ -127,19 +153,27 @@ class Handwriting(private val context: Context, private val host: Host) {
         val writing = pad?.strokes?.isNotEmpty() == true
         when (key) {
             PadKey.UNDO -> {
-                candidates = emptyList()
-                failed = false
-                generation++
+                invalidateResult()
                 pad?.undo()
-                if (pad?.strokes?.isNotEmpty() == true) recognize()
+                undone = pad?.strokes?.isNotEmpty() == true
+                pad?.writing = undone
+                if (undone) recognize()
                 host.refresh()
             }
             PadKey.CLEAR -> discard()
             PadKey.BACKSPACE -> if (writing) discard() else host.onPadKey(key)
-            PadKey.ENTER, PadKey.SPACE -> when {
+            PadKey.ENTER -> when {
+                candidates.isNotEmpty() -> commitPending()
+                writing -> {
+                    commitWhenRecognized = true
+                    recognize()
+                }
+                else -> host.onPadKey(key)
+            }
+            PadKey.SPACE -> when {
                 candidates.isNotEmpty() -> {
-                    commitPending()
-                    if (key == PadKey.SPACE) host.onPadKey(key)
+                    selected = (selected + 1) % candidates.size
+                    host.refresh()
                 }
                 writing -> recognize()
                 else -> host.onPadKey(key)

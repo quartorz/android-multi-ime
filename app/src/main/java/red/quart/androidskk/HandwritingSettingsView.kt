@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
@@ -23,6 +24,13 @@ class HandwritingSettingsView(context: Context) : LinearLayout(context) {
             setPadding(0, pad, 0, pad / 2)
         })
         for (language in HandwritingLanguage.entries) addView(Row(language))
+        val settings = KeyboardSettings(context)
+        addView(Switch(context).apply {
+            text = "次の字を書き始めたら確定する"
+            isChecked = settings.commitOnNextStroke
+            setPadding(0, pad / 2, 0, pad / 2)
+            setOnCheckedChangeListener { _, checked -> settings.commitOnNextStroke = checked }
+        })
     }
 
     @SuppressLint("ViewConstructor")

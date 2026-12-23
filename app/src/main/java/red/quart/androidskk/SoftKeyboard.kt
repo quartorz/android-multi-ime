@@ -46,7 +46,7 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
     }
 
     private val settings by lazy { KeyboardSettings(service) }
-    private val handwriting = Handwriting(service, HandwritingHost())
+    private val handwriting = Handwriting(service, HandwritingHost()) { settings.commitOnNextStroke }
 
     /** 利用者が手書きを選んでいるか。 */
     private var handwritingSelected = false
