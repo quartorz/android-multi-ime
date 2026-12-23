@@ -1,20 +1,14 @@
 package red.quart.androidskk
 
 import android.inputmethodservice.InputMethodService
-import android.os.Build
 import android.text.InputType
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import red.quart.androidskk.core.ArabicEngine
 import red.quart.androidskk.core.AsciiToggleEngine
 import red.quart.androidskk.core.CangjieEngine
@@ -66,6 +60,22 @@ class SkkInputMethodService : InputMethodService() {
     private val consumedKeys = HashSet<Int>()
 
     private lateinit var modeIndicator: ModeIndicator
+
+    private val softKeyboard = SoftKeyboard(this, object : SoftKeyboard.Host {
+        private val service = this@SkkInputMethodService
+        override val engine get() = service.engine
+        override val method get() = service.method
+        override val passThrough get() = service.passThrough
+        override fun switchToNextMethod() = switchMethod(service.method.next())
+        override fun togglePrivateMode() = service.togglePrivateMode()
+        override fun handleKey(key: KeyInput): HandleResult {
+            val modeBefore = engine.modeLabel
+            val result = engine.handle(key)
+            apply(result)
+            if (engine.modeLabel != modeBefore) strip?.let { modeIndicator.show(it, engine.modeLabel) }
+            return result
+        }
+    })
 
     private lateinit var settings: SkkSettings
     private val googleLookup = GoogleLookup()
@@ -130,7 +140,10 @@ class SkkInputMethodService : InputMethodService() {
             this,
             onModeLabelClick = ::togglePrivateMode,
             onCandidateSelected = { index -> apply(engine.selectCandidate(index)) },
-        ).also { strip = it }
+        ).also {
+            strip = it
+            updateStrip()
+        }
 
     private fun togglePrivateMode() {
         if (!privateField) settings.privateMode = !settings.privateMode
@@ -144,33 +157,7 @@ class SkkInputMethodService : InputMethodService() {
         event.keyCode == KeyEvent.KEYCODE_J && event.isCtrlPressed && event.isShiftPressed &&
             !event.isAltPressed && !event.isMetaPressed
 
-    override fun onCreateInputView(): View {
-        val density = resources.displayMetrics.density
-        val pad = (8 * density).toInt()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-        }
-        root.addView(TextView(this).apply {
-            text = "画面キーボードは未対応です。物理キーボードをつないで使ってください。"
-            gravity = Gravity.CENTER
-        })
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("⌫") { handleKey(KeyInput.BACKSPACE) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) } })
-        row.addView(button("改行") { handleKey(KeyInput.ENTER) { sendDefaultEditorAction(true) } })
-        row.addView(button("次のIME") { switchToNextInputMethod(false) })
-        root.addView(row)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            root.setOnApplyWindowInsetsListener { v, insets ->
-                val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-                v.setPadding(pad, pad, pad, pad + bottom)
-                insets
-            }
-        }
-        return root
-    }
+    override fun onCreateInputView(): View = softKeyboard.createView()
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
@@ -224,6 +211,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        if (restarting) softKeyboard.update() else softKeyboard.startField()
         updateStripPadding()
     }
 
@@ -249,8 +237,8 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onComputeInsets(outInsets: InputMethodService.Insets) {
         super.onComputeInsets(outInsets)
-        // 物理キーボード使用時（帯だけを表示するとき）も、アプリの表示を帯の上までにする
-        if (!isInputAreaVisible() && stripShown) outInsets.contentTopInsets = outInsets.visibleTopInsets
+        // アプリの表示を帯の上までにする
+        if (stripShown) outInsets.contentTopInsets = outInsets.visibleTopInsets
     }
 
     /** システムの言語切り替えに合わせる。 */
@@ -315,12 +303,6 @@ class SkkInputMethodService : InputMethodService() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (consumedKeys.remove(keyCode)) return true
         return super.onKeyUp(keyCode, event)
-    }
-
-    private fun handleKey(key: KeyInput, fallback: () -> Unit) {
-        val result = engine.handle(key)
-        apply(result)
-        if (!result.consumed) fallback()
     }
 
     private fun apply(result: HandleResult) {
@@ -392,6 +374,7 @@ class SkkInputMethodService : InputMethodService() {
         window?.window?.findViewById<View>(android.R.id.inputArea)?.visibility == View.VISIBLE
 
     private fun updateStrip() {
+        softKeyboard.update()
         val view = strip ?: return
         val state = engine.stripState()
         view.update(
@@ -428,14 +411,6 @@ class SkkInputMethodService : InputMethodService() {
         if (c == '\t' || c.isISOControl()) return KeyInput(special = SpecialKey.OTHER)
         return KeyInput(char = c, shift = event.isShiftPressed, scanCode = event.scanCode)
     }
-
-    private fun button(label: String, onClick: () -> Unit): Button =
-        Button(this).apply {
-            text = label
-            isAllCaps = false
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { onClick() }
-        }
 
     companion object {
         private const val KeyCharacterMapCombining = android.view.KeyCharacterMap.COMBINING_ACCENT
