@@ -3,6 +3,7 @@ package red.quart.androidskk.core
 enum class InputMode(val label: String) {
     HIRAGANA("かな"),
     KATAKANA("カナ"),
+    HANKAKU_KATAKANA("半ｶﾅ"),
     ASCII("英数"),
     ZENKAKU("全英"),
 }
@@ -221,14 +222,18 @@ class SkkEngine(
                 }
                 return false
             }
-            InputMode.HIRAGANA, InputMode.KATAKANA -> {}
+            InputMode.HIRAGANA, InputMode.KATAKANA, InputMode.HANKAKU_KATAKANA -> {}
         }
 
         if (key.ctrl) {
             when {
-                c == 'j' && (romaji.pending.isNotEmpty() || mode == InputMode.KATAKANA) -> {
+                c == 'j' && (romaji.pending.isNotEmpty() || mode != InputMode.HIRAGANA) -> {
                     out.append(kana(romaji.flush()))
                     mode = InputMode.HIRAGANA
+                }
+                c == 'q' -> {
+                    out.append(kana(romaji.flush()))
+                    mode = if (mode == InputMode.HANKAKU_KATAKANA) InputMode.HIRAGANA else InputMode.HANKAKU_KATAKANA
                 }
                 c == 'g' && romaji.pending.isNotEmpty() -> romaji.clear()
                 else -> return false
@@ -306,6 +311,12 @@ class SkkEngine(
             when (c) {
                 'j' -> commitPreedit()
                 'g' -> cancelPreedit()
+                'q' -> {
+                    val target = if (okuriConsonant != null) okuriKana else reading
+                    target.append(romaji.flush())
+                    out.append(Kana.toHankakuKatakana(reading)).append(Kana.toHankakuKatakana(okuriKana))
+                    endPreedit()
+                }
             }
             return true
         }
@@ -459,6 +470,7 @@ class SkkEngine(
         val committed = key.special == SpecialKey.ENTER || key.special == SpecialKey.OTHER ||
             (key.ctrl && key.char == 'j')
         when {
+            key.ctrl && key.char == 'q' -> commitReadingAsHankaku()
             cancelled -> backToPreedit()
             committed -> {
                 val text = convReading + convOkuri
@@ -482,6 +494,7 @@ class SkkEngine(
             when (c) {
                 'j' -> commitCandidate()
                 'g' -> backToPreedit()
+                'q' -> commitReadingAsHankaku()
             }
             return true
         }
@@ -545,6 +558,12 @@ class SkkEngine(
         val word = candidates[index].word
         if (learningEnabled()) userDictionary.record(convKey, word)
         out.append(word).append(kana(convOkuri))
+        finishConversion()
+    }
+
+    /** 候補ではなく、読みを半角カナで確定する。 */
+    private fun commitReadingAsHankaku() {
+        out.append(Kana.toHankakuKatakana(convReading + convOkuri))
         finishConversion()
     }
 
@@ -634,8 +653,11 @@ class SkkEngine(
         }
     }
 
-    private fun kana(s: CharSequence): String =
-        if (mode == InputMode.KATAKANA) Kana.toKatakana(s) else s.toString()
+    private fun kana(s: CharSequence): String = when (mode) {
+        InputMode.KATAKANA -> Kana.toKatakana(s)
+        InputMode.HANKAKU_KATAKANA -> Kana.toHankakuKatakana(s)
+        else -> s.toString()
+    }
 
     companion object {
         /** スペースで 1 つずつ入力欄に出す候補の数。これを超えると一覧から選ぶ。 */
