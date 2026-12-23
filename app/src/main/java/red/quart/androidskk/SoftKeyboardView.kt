@@ -79,6 +79,19 @@ class SoftKeyboardView(
 
     private var navigationBarHeight = 0
 
+    /** 画面の下に固定せず、親が決めた大きさで表示するか。 */
+    var floating = false
+        set(value) {
+            if (field == value) return
+            field = value
+            releaseAll()
+            requestLayout()
+        }
+
+    private val bottomPadding get() = if (floating) 0 else navigationBarHeight
+
+    private var kanaLabel = ""
+
     /** 画面上の位置が変わると、ナビゲーションバーとの重なりも変わる。 */
     private val location = IntArray(2)
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
@@ -109,7 +122,11 @@ class SoftKeyboardView(
     }
 
     /** 入力方式と欄に合わせて表示を変える。 */
-    fun update(labels: SoftKeyLabels, numberField: Boolean) {
+    fun update(labels: SoftKeyLabels, numberField: Boolean, kanaLabel: String) {
+        if (kanaLabel != this.kanaLabel) {
+            this.kanaLabel = kanaLabel
+            invalidate()
+        }
         if (labels == this.labels && numberField == this.numberField) return
         this.labels = labels
         if (numberField != this.numberField) {
@@ -156,10 +173,14 @@ class SoftKeyboardView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+            return
+        }
         val rowHeight = minOf(ROW_HEIGHT_DP * density, resources.displayMetrics.heightPixels * MAX_HEIGHT_RATIO / ROWS)
         setMeasuredDimension(
             MeasureSpec.getSize(widthMeasureSpec),
-            (rowHeight * ROWS + 2 * PADDING_DP * density).toInt() + navigationBarHeight,
+            (rowHeight * ROWS + 2 * PADDING_DP * density).toInt() + bottomPadding,
         )
     }
 
@@ -170,7 +191,7 @@ class SoftKeyboardView(
 
     private fun placeKeys() {
         val padding = PADDING_DP * density
-        val rowHeight = (height - navigationBarHeight - 2 * padding) / ROWS
+        val rowHeight = (height - bottomPadding - 2 * padding) / ROWS
         val available = width - 2 * padding
         val keyboardWidth = if (layout === SoftKeyLayout.NUMBER) {
             minOf(available, NUMBER_WIDTH_DP * density)
@@ -222,15 +243,20 @@ class SoftKeyboardView(
         SoftKeyType.LEFT -> SoftKeyLabel("←")
         SoftKeyType.RIGHT -> SoftKeyLabel("→")
         SoftKeyType.METHOD -> SoftKeyLabel("方式")
-        SoftKeyType.KANA -> SoftKeyLabel("かな/英数")
+        SoftKeyType.KANA -> SoftKeyLabel(kanaLabel)
         SoftKeyType.NUMBER_TOGGLE -> SoftKeyLabel(if (numberLayout) "記号" else "123")
         SoftKeyType.HIDE -> SoftKeyLabel("閉じる")
     }
 
     private fun drawLabel(canvas: Canvas, rect: RectF, key: SoftKey, label: SoftKeyLabel) {
+        val scale = minOf(
+            1f,
+            rect.height() / key.rows / (ROW_HEIGHT_DP * density),
+            rect.width() / key.width / (MIN_UNIT_WIDTH_DP * density),
+        )
         textPaint.color = textColor
         val isWord = key.char == null && label.main.length > 1
-        textPaint.textSize = (if (isWord) 14 else 22) * density
+        textPaint.textSize = (if (isWord) 14 * maxOf(scale, 0.85f) else 22 * scale) * density
         val maxWidth = rect.width() - 4 * GAP_DP * density
         val textWidth = textPaint.measureText(label.main)
         if (textWidth > maxWidth) textPaint.textSize *= maxWidth / textWidth
@@ -238,8 +264,8 @@ class SoftKeyboardView(
         canvas.drawText(label.main, rect.centerX(), y, textPaint)
         if (label.sub.isNotEmpty()) {
             textPaint.color = subTextColor
-            textPaint.textSize = 15 * density
-            canvas.drawText(label.sub, rect.right - 14 * density, rect.top + 18 * density, textPaint)
+            textPaint.textSize = 15 * density * scale
+            canvas.drawText(label.sub, rect.right - 14 * density * scale, rect.top + 18 * density * scale, textPaint)
         }
     }
 
@@ -374,6 +400,7 @@ class SoftKeyboardView(
     companion object {
         private const val ROWS = 5
         private const val ROW_HEIGHT_DP = 54
+        private const val MIN_UNIT_WIDTH_DP = 50
         private const val MAX_HEIGHT_RATIO = 0.45f
         private const val PADDING_DP = 4
         private const val GAP_DP = 2.5f

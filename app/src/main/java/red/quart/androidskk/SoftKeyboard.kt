@@ -1,5 +1,6 @@
 package red.quart.androidskk
 
+import android.graphics.Rect
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
 import android.text.InputType
@@ -11,9 +12,11 @@ import red.quart.androidskk.core.HandleResult
 import red.quart.androidskk.core.InputEngine
 import red.quart.androidskk.core.InputMode
 import red.quart.androidskk.core.KeyInput
+import red.quart.androidskk.core.SkkEngine
 import red.quart.androidskk.core.SoftKey
 import red.quart.androidskk.core.SoftKeyLabels
 import red.quart.androidskk.core.SoftKeyType
+import red.quart.androidskk.core.StripState
 
 /** 画面キーボードのキーを、物理キーと同じ形で入力方式に渡す。 */
 class SoftKeyboard(private val service: InputMethodService, private val host: Host) {
@@ -25,18 +28,95 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
         /** 入力方式を通さずに、キーをそのまま渡す欄か。 */
         val passThrough: Boolean
 
+        /** 帯を表示する欄か。 */
+        val stripShown: Boolean
+
         fun handleKey(key: KeyInput): HandleResult
+        fun createStrip(): CandidateStripView
         fun switchToNextMethod()
         fun togglePrivateMode()
     }
 
+    private val settings by lazy { KeyboardSettings(service) }
     private var view: SoftKeyboardView? = null
+    private var container: KeyboardContainer? = null
 
-    fun createView(): View =
-        SoftKeyboardView(service, ::onKey, ::onLongPress).also {
-            view = it
-            update()
+    /** 画面の下に置く帯。 */
+    private var dockedBar: StripBar? = null
+
+    /** 利用者が帯のボタンで選んだ表示・非表示。選んでいなければ null。 */
+    private var userShown: Boolean? = null
+
+    fun createView(): View {
+        val keyboard = SoftKeyboardView(service, ::onKey, ::onLongPress)
+        view = keyboard
+        update()
+        val bar = createBar().apply { strip.padForNavigationBar = false }
+        return KeyboardContainer(service, keyboard, bar, settings).also { container = it }
+    }
+
+    fun createDockedBar(): StripBar = createBar().also { dockedBar = it }
+
+    private fun createBar() = StripBar(service, host.createStrip(), ::toggleShown, ::toggleFloating)
+
+    /** 画面キーボードを表示するか。[default] はシステムの判断。 */
+    fun evaluateShown(default: Boolean): Boolean = when (userShown) {
+        true -> true
+        // 帯のない欄で隠すと、出し直すボタンもなくなる
+        false -> default && !host.stripShown
+        null -> default
+    }
+
+    /** 物理キーボードの有無が変わったとき。 */
+    fun resetShown() {
+        userShown = null
+    }
+
+    private fun toggleShown() {
+        userShown = !service.isKeyboardVisible()
+        service.updateInputViewShown()
+    }
+
+    private fun toggleFloating() {
+        settings.floating = !settings.floating
+        container?.floating = settings.floating
+        updateLayout()
+        service.updateInputViewShown()
+    }
+
+    /** 帯の置き場所とボタンを、画面キーボードの状態に合わせる。 */
+    fun updateLayout() {
+        val visible = service.isKeyboardVisible()
+        val floating = settings.floating
+        dockedBar?.let {
+            it.visibility = if (visible && floating) View.GONE else View.VISIBLE
+            it.updateButtons(visible, floating)
         }
+        container?.bar?.let {
+            it.strip.visibility = if (host.stripShown) View.VISIBLE else View.INVISIBLE
+            it.updateButtons(visible, floating)
+        }
+    }
+
+    fun updateStrip(state: StripState, privateMode: Boolean) {
+        container?.bar?.strip?.update(state, privateMode)
+    }
+
+    /** 浮かせているときは、アプリの表示を縮めず、キーボードの外のタップをアプリに渡す。 */
+    fun computeInsets(outInsets: InputMethodService.Insets) {
+        val container = container ?: return
+        if (!settings.floating || !service.isKeyboardVisible() || !container.isAttachedToWindow) return
+        val height = container.rootView.height
+        outInsets.contentTopInsets = height
+        outInsets.visibleTopInsets = height
+        outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+        val location = IntArray(2)
+        container.getLocationInWindow(location)
+        outInsets.touchableRegion.set(Rect(container.panel).apply { offset(location[0], location[1]) })
+    }
+
+    private fun InputMethodService.isKeyboardVisible(): Boolean =
+        window?.window?.findViewById<View>(android.R.id.inputArea)?.visibility == View.VISIBLE
 
     /** 新しい入力欄で表示を始めるとき。 */
     fun startField() {
@@ -54,7 +134,26 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
                 else -> SoftKeyLabels.LATIN
             },
             numberField = inputClass in NUMBER_CLASSES,
+            kanaLabel = kanaLabel(),
         )
+    }
+
+    /** ひらがなで入力途中でなければ、英数に切り替えるキーになる。 */
+    private fun kanaKeySwitchesToAscii() =
+        host.engine.modeLabel == InputMode.HIRAGANA.label && !host.engine.isComposing
+
+    /** 押したときの切り替え先。 */
+    private fun kanaLabel(): String {
+        val engine = host.engine
+        val ascii = engine.modeLabel == InputMode.ASCII.label
+        return when {
+            host.passThrough -> ""
+            engine.isComposing -> "確定"
+            engine is SkkEngine -> if (kanaKeySwitchesToAscii()) "英数" else "かな"
+            !ascii -> "英数"
+            host.method == InputMethodKind.CANGJIE -> "倉頡"
+            else -> "عربي"
+        }
     }
 
     private fun onLongPress(key: SoftKey) {
@@ -75,7 +174,11 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
             }
             else -> {}
         }
-        val input = key.toKeyInput(shift, ctrl) ?: return
+        val input = if (key.type == SoftKeyType.KANA && kanaKeySwitchesToAscii()) {
+            KeyInput.of('l')
+        } else {
+            key.toKeyInput(shift, ctrl) ?: return
+        }
         if (!host.passThrough) {
             if (key.type == SoftKeyType.SPACE && shift != ctrl) {
                 host.switchToNextMethod()

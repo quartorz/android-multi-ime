@@ -1,5 +1,6 @@
 package red.quart.androidskk
 
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
 import android.view.KeyEvent
@@ -66,6 +67,8 @@ class SkkInputMethodService : InputMethodService() {
         override val engine get() = service.engine
         override val method get() = service.method
         override val passThrough get() = service.passThrough
+        override val stripShown get() = service.stripShown
+        override fun createStrip() = service.createStrip()
         override fun switchToNextMethod() = switchMethod(service.method.next())
         override fun togglePrivateMode() = service.togglePrivateMode()
         override fun handleKey(key: KeyInput): HandleResult {
@@ -76,6 +79,9 @@ class SkkInputMethodService : InputMethodService() {
             return result
         }
     })
+
+    /** 物理キーボードの有無。 */
+    private var lastHardKeyboard: Pair<Int, Int>? = null
 
     private lateinit var settings: SkkSettings
     private val googleLookup = GoogleLookup()
@@ -116,6 +122,7 @@ class SkkInputMethodService : InputMethodService() {
             learningEnabled = { !privateMode },
         )
         modeIndicator = ModeIndicator(this)
+        lastHardKeyboard = resources.configuration.let { it.keyboard to it.hardKeyboardHidden }
         CangjieRepository.onLoaded = {
             clearComposing()
             updateStrip()
@@ -133,17 +140,28 @@ class SkkInputMethodService : InputMethodService() {
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        val hardKeyboard = newConfig.keyboard to newConfig.hardKeyboardHidden
+        if (hardKeyboard != lastHardKeyboard) softKeyboard.resetShown()
+        lastHardKeyboard = hardKeyboard
+        super.onConfigurationChanged(newConfig)
+    }
+
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onCreateCandidatesView(): View =
+        softKeyboard.createDockedBar().also {
+            strip = it.strip
+            updateStrip()
+            updateStripPadding()
+        }
+
+    private fun createStrip() =
         CandidateStripView(
             this,
             onModeLabelClick = ::togglePrivateMode,
             onCandidateSelected = { index -> apply(engine.selectCandidate(index)) },
-        ).also {
-            strip = it
-            updateStrip()
-        }
+        )
 
     private fun togglePrivateMode() {
         if (!privateField) settings.privateMode = !settings.privateMode
@@ -158,6 +176,9 @@ class SkkInputMethodService : InputMethodService() {
             !event.isAltPressed && !event.isMetaPressed
 
     override fun onCreateInputView(): View = softKeyboard.createView()
+
+    override fun onEvaluateInputViewShown(): Boolean =
+        softKeyboard.evaluateShown(super.onEvaluateInputViewShown())
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
@@ -239,6 +260,7 @@ class SkkInputMethodService : InputMethodService() {
         super.onComputeInsets(outInsets)
         // アプリの表示を帯の上までにする
         if (stripShown) outInsets.contentTopInsets = outInsets.visibleTopInsets
+        softKeyboard.computeInsets(outInsets)
     }
 
     /** システムの言語切り替えに合わせる。 */
@@ -361,6 +383,7 @@ class SkkInputMethodService : InputMethodService() {
 
     /** 帯だけを表示するとき（画面の一番下にあるとき）は、ナビゲーションバーの分の余白を取る。 */
     private fun updateStripPadding() {
+        softKeyboard.updateLayout()
         val view = strip ?: return
         view.padForNavigationBar = !isInputAreaVisible()
         view.requestApplyInsets()
@@ -375,16 +398,12 @@ class SkkInputMethodService : InputMethodService() {
 
     private fun updateStrip() {
         softKeyboard.update()
-        val view = strip ?: return
-        val state = engine.stripState()
-        view.update(
-            if (engine === skk && DictionaryRepository.system == null && state.message == null && state.candidates.isEmpty()) {
-                state.copy(message = "辞書が未設定です（アプリから設定）")
-            } else {
-                state
-            },
-            privateMode,
-        )
+        var state = engine.stripState()
+        if (engine === skk && DictionaryRepository.system == null && state.message == null && state.candidates.isEmpty()) {
+            state = state.copy(message = "辞書が未設定です（アプリから設定）")
+        }
+        strip?.update(state, privateMode)
+        softKeyboard.updateStrip(state, privateMode)
     }
 
     private fun toKeyInput(event: KeyEvent): KeyInput? {
