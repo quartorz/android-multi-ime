@@ -23,6 +23,11 @@ SKK 辞書は同梱していない。アプリからダウンロードするか�
 
 倉頡の表は [ibus-table-chinese](https://github.com/mike-fabian/ibus-table-chinese) のものを同梱している。
 
+## 半角カナ
+
+- 入力中の読みがないときに Ctrl+Q: 半角カナ入力に切り替える。もう一度 Ctrl+Q か、Ctrl+J でひらがなに戻る
+- 変換中（▽・▼）に Ctrl+Q: 読みを半角カナで確定する
+
 ## Google による変換
 
 設定で有効にすると、辞書に候補がないとき、読みを Google に送信して候補を取得する。既定では無効。
