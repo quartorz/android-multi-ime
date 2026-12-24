@@ -233,7 +233,7 @@ class SkkEngine(
 
         if (key.ctrl) {
             when {
-                c == 'j' && (romaji.pending.isNotEmpty() || mode != InputMode.HIRAGANA) -> {
+                c == 'j' -> {
                     out.append(kana(romaji.flush()))
                     mode = InputMode.HIRAGANA
                 }
@@ -612,7 +612,8 @@ class SkkEngine(
         val c = child!!
         if (!c.isComposing) {
             when {
-                key.special == SpecialKey.ENTER -> {
+                key.special == SpecialKey.ENTER ||
+                    (key.ctrl && key.char == 'j' && c.mode == InputMode.HIRAGANA) -> {
                     finishRegistration()
                     return true
                 }
@@ -628,13 +629,7 @@ class SkkEngine(
         }
         val result = c.handle(key)
         registeringWord.append(result.commit)
-        if (!result.consumed) {
-            if (key.ctrl && key.char == 'j') {
-                finishRegistration()
-            } else if (!key.ctrl && key.char != null) {
-                registeringWord.append(key.char)
-            }
-        }
+        if (!result.consumed && !key.ctrl && key.char != null) registeringWord.append(key.char)
         return true
     }
 
