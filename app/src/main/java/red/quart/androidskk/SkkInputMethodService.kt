@@ -148,7 +148,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        ctrlHint.hide()
+        if (!restarting) ctrlHint.hide()
         engine.reset()
         shownComposing = ""
         consumedKeys.clear()
