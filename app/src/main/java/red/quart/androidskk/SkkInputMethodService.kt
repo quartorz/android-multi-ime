@@ -21,6 +21,7 @@ import red.quart.androidskk.core.KeyInput
 import red.quart.androidskk.core.RemoteQuery
 import red.quart.androidskk.core.SkkEngine
 import red.quart.androidskk.core.SpecialKey
+import red.quart.androidskk.core.StripState
 
 class SkkInputMethodService : InputMethodService() {
 
@@ -44,6 +45,7 @@ class SkkInputMethodService : InputMethodService() {
     private val consumedKeys = HashSet<Int>()
 
     private lateinit var modeIndicator: ModeIndicator
+    private val ctrlHint = CtrlHint { updateStrip() }
 
     private lateinit var settings: SkkSettings
     private val googleLookup = GoogleLookup()
@@ -87,6 +89,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        ctrlHint.hide()
         googleLookup.shutdown()
         DictionaryRepository.removeListener(dictionaryListener)
         DictionaryRepository.flushUser()
@@ -144,6 +147,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        ctrlHint.hide()
         engine.reset()
         shownComposing = ""
         consumedKeys.clear()
@@ -176,6 +180,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        ctrlHint.hide()
         clearComposing()
         modeIndicator.clearCursor()
         setStripShown(false)
@@ -225,6 +230,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
+        ctrlHint.onKeyDown(event)
         if (isPrivateModeKey(event)) {
             if (event.repeatCount == 0) {
                 restoreHiddenStrip()
@@ -247,6 +253,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        ctrlHint.onKeyUp(keyCode)
         if (consumedKeys.remove(keyCode)) return true
         return super.onKeyUp(keyCode, event)
     }
@@ -328,6 +335,10 @@ class SkkInputMethodService : InputMethodService() {
     private fun updateStrip() {
         val view = strip ?: return
         val state = engine.stripState()
+        if (ctrlHint.visible) {
+            view.update(StripState(state.modeLabel, message = CtrlHint.message(shortcuts())), privateMode)
+            return
+        }
         view.update(
             if (DictionaryRepository.system == null && state.message == null && state.candidates.isEmpty()) {
                 state.copy(message = "辞書が未設定です（アプリから設定）")
@@ -336,6 +347,11 @@ class SkkInputMethodService : InputMethodService() {
             },
             privateMode,
         )
+    }
+
+    private fun shortcuts(): List<String> = buildList {
+        addAll(CtrlHint.skkShortcuts(engine))
+        if (!privateField) add(CtrlHint.privateModeShortcut(privateMode))
     }
 
     private fun toKeyInput(event: KeyEvent): KeyInput? {
