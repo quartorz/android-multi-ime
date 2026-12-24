@@ -160,7 +160,6 @@ class Handwriting(
                 if (undone) recognize()
                 host.refresh()
             }
-            PadKey.CLEAR -> discard()
             PadKey.BACKSPACE -> if (writing) discard() else host.onPadKey(key)
             PadKey.ENTER -> when {
                 candidates.isNotEmpty() -> commitPending()

@@ -19,10 +19,9 @@ import android.widget.TextView
 
 /** [writingLabel] は、書いた字があるときの表示。 */
 enum class PadKey(val label: String, val writingLabel: String = label) {
-    UNDO("1画戻す"), CLEAR("全部消す"),
-    BACKSPACE("⌫"), ENTER("⏎", "確定"),
-    SPACE("スペース", "次候補"), METHOD("方式"),
-    KEYBOARD("キーボード"),
+    UNDO("1画戻す"), BACKSPACE("⌫"),
+    SPACE("スペース", "次候補"), ENTER("⏎", "確定"),
+    METHOD("方式"), KEYBOARD("キーボード"),
 }
 
 /** 手書き欄と、その横のキー。 */
@@ -146,8 +145,10 @@ class HandwritingPad(
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     background = rounded(pressedKeyColor)
                     if (key == PadKey.BACKSPACE) {
+                        // 書いた字を消したときは、続けて入力済みの文字を消さない。
+                        val repeats = strokes.isEmpty()
                         onKey(key)
-                        postDelayed(repeat, REPEAT_START_MS)
+                        if (repeats) postDelayed(repeat, REPEAT_START_MS)
                     }
                 }
                 MotionEvent.ACTION_UP -> {

@@ -144,7 +144,7 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
                 PadKey.SPACE -> SoftKey(SoftKeyType.SPACE, char = ' ', scanCode = 57)
                 PadKey.METHOD -> SoftKey(SoftKeyType.METHOD)
                 PadKey.KEYBOARD -> return toggleHandwriting()
-                PadKey.UNDO, PadKey.CLEAR -> return
+                PadKey.UNDO -> return
             }
             onKey(softKey, shift = false, ctrl = false)
         }
