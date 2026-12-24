@@ -46,7 +46,13 @@ data class StripState(
     /** 候補の位置と、それを選ぶキー。 */
     val labels: Map<Int, Char> = emptyMap(),
     val message: String? = null,
+    val shortcuts: List<Shortcut> = emptyList(),
 )
+
+/** [keys] を同時に押したときの動作。 */
+data class Shortcut(val keys: List<String>, val action: String) {
+    constructor(key: String, action: String) : this(listOf(key), action)
+}
 
 class SkkEngine(
     private val dictionary: SkkDictionary,

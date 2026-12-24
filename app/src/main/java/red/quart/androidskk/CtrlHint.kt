@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import red.quart.androidskk.core.InputMode
+import red.quart.androidskk.core.Shortcut
 import red.quart.androidskk.core.SkkEngine
 
 /** 物理キーボードの Ctrl だけを押し続けている間、ショートカットの一覧を出すかを決める。 */
@@ -44,17 +45,20 @@ class CtrlHint(private val onChanged: () -> Unit) {
     companion object {
         private const val DELAY_MS = 500L
 
-        /** いまの状態で使える SKK のショートカット。 */
-        fun skkShortcuts(engine: SkkEngine): List<String> = when {
-            engine.isComposing -> listOf("J 確定", "G 取消", "Q 半ｶﾅ")
-            engine.mode == InputMode.HIRAGANA -> listOf("Q 半ｶﾅ")
-            engine.mode == InputMode.KATAKANA -> listOf("J かな", "Q 半ｶﾅ")
-            else -> listOf("J かな")
+        val COMMIT = Shortcut("J", "確定")
+        val CANCEL = Shortcut("G", "取消")
+        private val HIRAGANA = Shortcut("J", "ひらがな")
+        private val HANKAKU = Shortcut("Q", "半角カナ")
+
+        /** いまの状態で Ctrl と一緒に使える SKK のショートカット。 */
+        fun skkShortcuts(engine: SkkEngine): List<Shortcut> = when {
+            engine.isComposing -> listOf(COMMIT, CANCEL, Shortcut("Q", "半角カナで確定"))
+            engine.mode == InputMode.HIRAGANA -> listOf(HANKAKU)
+            engine.mode == InputMode.KATAKANA -> listOf(HIRAGANA, HANKAKU)
+            else -> listOf(HIRAGANA)
         }
 
-        fun privateModeShortcut(privateMode: Boolean): String =
-            if (privateMode) "Shift+J 🔒解除" else "Shift+J 🔒"
-
-        fun message(shortcuts: List<String>): String = "Ctrl+  " + shortcuts.joinToString("　")
+        fun privateModeShortcut(privateMode: Boolean) =
+            Shortcut(listOf("Shift", "J"), if (privateMode) "🔒解除" else "🔒")
     }
 }

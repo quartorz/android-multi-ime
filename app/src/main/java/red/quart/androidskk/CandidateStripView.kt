@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.os.Build
@@ -12,6 +13,7 @@ import android.view.WindowInsets
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import red.quart.androidskk.core.Shortcut
 import red.quart.androidskk.core.StripState
 
 /** 入力モードと変換候補を表示する細い帯。 */
@@ -106,6 +108,7 @@ class CandidateStripView(
                 LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT),
             )
         }
+        state.shortcuts.forEach(::addShortcut)
         val target = selectedView
         scroll.post {
             if (target != null) {
@@ -114,6 +117,34 @@ class CandidateStripView(
                 scroll.scrollTo(0, 0)
             }
         }
+    }
+
+    /** キーを枠で囲み、その右に動作を書く。 */
+    private fun addShortcut(shortcut: Shortcut) {
+        for (key in shortcut.keys) {
+            val cap = TextView(context).apply {
+                text = key
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextColor(textColorPrimary)
+                gravity = Gravity.CENTER
+                minWidth = dp(26)
+                setPadding(dp(6), 0, dp(6), 0)
+                background = GradientDrawable().apply {
+                    cornerRadius = 5 * density
+                    setColor(if (dark) Color.rgb(0x3A, 0x3A, 0x3A) else Color.WHITE)
+                    setStroke(maxOf(1, dp(1)), textColorSecondary)
+                }
+            }
+            items.addView(cap, LayoutParams(LayoutParams.WRAP_CONTENT, dp(26)).apply { marginStart = dp(4) })
+        }
+        val action = TextView(context).apply {
+            text = shortcut.action
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(textColorPrimary)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), 0, dp(14), 0)
+        }
+        items.addView(action, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
     private fun applyBottomPadding() {

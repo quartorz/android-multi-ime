@@ -20,6 +20,7 @@ import red.quart.androidskk.core.InputEngine
 import red.quart.androidskk.core.InputMode
 import red.quart.androidskk.core.KeyInput
 import red.quart.androidskk.core.RemoteQuery
+import red.quart.androidskk.core.Shortcut
 import red.quart.androidskk.core.SkkEngine
 import red.quart.androidskk.core.SpecialKey
 import red.quart.androidskk.core.StripState
@@ -425,23 +426,23 @@ class SkkInputMethodService : InputMethodService() {
             state = state.copy(message = "辞書が未設定です（アプリから設定）")
         }
         softKeyboard.handwritingState()?.let { state = it }
-        if (ctrlHint.visible) state = StripState(state.modeLabel, message = CtrlHint.message(shortcuts()))
+        if (ctrlHint.visible) state = StripState(state.modeLabel, shortcuts = shortcuts())
         strip?.update(state, privateMode)
         softKeyboard.updateStrip(state, privateMode)
     }
 
-    private fun shortcuts(): List<String> = buildList {
+    private fun shortcuts(): List<Shortcut> = buildList {
         when (val current = engine) {
             is SkkEngine -> addAll(CtrlHint.skkShortcuts(current))
             is AsciiToggleEngine -> if (current.isComposing) {
-                add("J 確定")
-                add("G 取消")
+                add(CtrlHint.COMMIT)
+                add(CtrlHint.CANCEL)
             } else {
-                add("J ${current.toggleLabel}")
+                add(Shortcut("J", current.toggleLabel))
             }
         }
         if (!privateField) add(CtrlHint.privateModeShortcut(privateMode))
-        add("Space 入力方式")
+        add(Shortcut("Space", "次の入力方式"))
     }
 
     private fun toKeyInput(event: KeyEvent): KeyInput? {
