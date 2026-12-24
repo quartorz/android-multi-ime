@@ -19,6 +19,7 @@ import red.quart.androidskk.core.HandleResult
 import red.quart.androidskk.core.InputMode
 import red.quart.androidskk.core.KeyInput
 import red.quart.androidskk.core.RemoteQuery
+import red.quart.androidskk.core.Shortcut
 import red.quart.androidskk.core.SkkEngine
 import red.quart.androidskk.core.SpecialKey
 import red.quart.androidskk.core.StripState
@@ -336,7 +337,7 @@ class SkkInputMethodService : InputMethodService() {
         val view = strip ?: return
         val state = engine.stripState()
         if (ctrlHint.visible) {
-            view.update(StripState(state.modeLabel, message = CtrlHint.message(shortcuts())), privateMode)
+            view.update(StripState(state.modeLabel, shortcuts = shortcuts()), privateMode)
             return
         }
         view.update(
@@ -349,7 +350,7 @@ class SkkInputMethodService : InputMethodService() {
         )
     }
 
-    private fun shortcuts(): List<String> = buildList {
+    private fun shortcuts(): List<Shortcut> = buildList {
         addAll(CtrlHint.skkShortcuts(engine))
         if (!privateField) add(CtrlHint.privateModeShortcut(privateMode))
     }
