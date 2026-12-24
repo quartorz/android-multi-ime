@@ -24,6 +24,9 @@ class AsciiToggleEngine(private val inner: InputEngine) : InputEngine {
     override val isComposing get() = inner.isComposing
     override val modeLabel get() = if (ascii) InputMode.ASCII.label else inner.modeLabel
 
+    /** Ctrl+J での切り替え先。 */
+    val toggleLabel get() = if (ascii) inner.modeLabel else InputMode.ASCII.label
+
     override fun handle(key: KeyInput): HandleResult {
         if (key.ctrl && key.char == 'j') {
             if (inner.isComposing) return HandleResult(true, inner.handle(KeyInput.OTHER).commit)

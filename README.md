@@ -51,6 +51,10 @@ SKK 辞書は同梱していない。アプリからダウンロードするか�
 
 倉頡の表は [ibus-table-chinese](https://github.com/mike-fabian/ibus-table-chinese) のものを同梱している。
 
+## ショートカットの一覧
+
+物理キーボードの Ctrl を押し続けている間、使えるショートカットを帯に表示する。
+
 ## 半角カナ
 
 - 入力中の読みがないときに Ctrl+Q: 半角カナ入力に切り替える。もう一度 Ctrl+Q か、Ctrl+J でひらがなに戻る

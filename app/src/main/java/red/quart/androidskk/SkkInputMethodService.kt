@@ -22,6 +22,7 @@ import red.quart.androidskk.core.KeyInput
 import red.quart.androidskk.core.RemoteQuery
 import red.quart.androidskk.core.SkkEngine
 import red.quart.androidskk.core.SpecialKey
+import red.quart.androidskk.core.StripState
 
 class SkkInputMethodService : InputMethodService() {
 
@@ -61,6 +62,7 @@ class SkkInputMethodService : InputMethodService() {
     private val consumedKeys = HashSet<Int>()
 
     private lateinit var modeIndicator: ModeIndicator
+    private val ctrlHint = CtrlHint { updateStrip() }
 
     private val softKeyboard = SoftKeyboard(this, object : SoftKeyboard.Host {
         private val service = this@SkkInputMethodService
@@ -142,6 +144,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        ctrlHint.hide()
         googleLookup.shutdown()
         softKeyboard.close()
         DictionaryRepository.removeListener(dictionaryListener)
@@ -195,6 +198,7 @@ class SkkInputMethodService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         if (!restarting) softKeyboard.cancelHandwriting()
+        ctrlHint.hide()
         engine.reset()
         shownComposing = ""
         consumedKeys.clear()
@@ -228,6 +232,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onFinishInput() {
+        ctrlHint.hide()
         clearComposing()
         modeIndicator.clearCursor()
         setStripShown(false)
@@ -307,6 +312,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
+        ctrlHint.onKeyDown(event)
         if (isSwitchKey(event)) {
             if (event.repeatCount == 0) {
                 restoreHiddenStrip()
@@ -338,6 +344,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        ctrlHint.onKeyUp(keyCode)
         if (consumedKeys.remove(keyCode)) return true
         return super.onKeyUp(keyCode, event)
     }
@@ -418,8 +425,23 @@ class SkkInputMethodService : InputMethodService() {
             state = state.copy(message = "辞書が未設定です（アプリから設定）")
         }
         softKeyboard.handwritingState()?.let { state = it }
+        if (ctrlHint.visible) state = StripState(state.modeLabel, message = CtrlHint.message(shortcuts()))
         strip?.update(state, privateMode)
         softKeyboard.updateStrip(state, privateMode)
+    }
+
+    private fun shortcuts(): List<String> = buildList {
+        when (val current = engine) {
+            is SkkEngine -> addAll(CtrlHint.skkShortcuts(current))
+            is AsciiToggleEngine -> if (current.isComposing) {
+                add("J 確定")
+                add("G 取消")
+            } else {
+                add("J ${current.toggleLabel}")
+            }
+        }
+        if (!privateField) add(CtrlHint.privateModeShortcut(privateMode))
+        add("Space 入力方式")
     }
 
     private fun toKeyInput(event: KeyEvent): KeyInput? {
