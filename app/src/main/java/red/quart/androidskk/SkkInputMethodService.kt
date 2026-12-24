@@ -198,8 +198,10 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        if (!restarting) softKeyboard.cancelHandwriting()
-        ctrlHint.hide()
+        if (!restarting) {
+            softKeyboard.cancelHandwriting()
+            ctrlHint.hide()
+        }
         engine.reset()
         shownComposing = ""
         consumedKeys.clear()
