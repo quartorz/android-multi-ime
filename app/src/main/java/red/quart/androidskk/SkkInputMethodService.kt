@@ -231,7 +231,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
-        ctrlHint.onKeyDown(event)
+        ctrlHint.onKeyEvent(event)
         if (isPrivateModeKey(event)) {
             if (event.repeatCount == 0) {
                 restoreHiddenStrip()
@@ -254,7 +254,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        ctrlHint.onKeyUp(keyCode)
+        ctrlHint.onKeyEvent(event)
         if (consumedKeys.remove(keyCode)) return true
         return super.onKeyUp(keyCode, event)
     }
@@ -336,8 +336,9 @@ class SkkInputMethodService : InputMethodService() {
     private fun updateStrip() {
         val view = strip ?: return
         val state = engine.stripState()
-        if (ctrlHint.visible) {
-            view.update(StripState(state.modeLabel, shortcuts = shortcuts()), privateMode)
+        val shortcuts = shortcuts()
+        if (shortcuts.isNotEmpty()) {
+            view.update(StripState(state.modeLabel, shortcuts = shortcuts), privateMode)
             return
         }
         view.update(
@@ -350,9 +351,11 @@ class SkkInputMethodService : InputMethodService() {
         )
     }
 
+    /** いま押している修飾キーと一緒に使えるショートカット。 */
     private fun shortcuts(): List<Shortcut> = buildList {
-        addAll(CtrlHint.skkShortcuts(engine))
-        if (!privateField) add(CtrlHint.privateModeShortcut(privateMode))
+        if (!ctrlHint.visible) return@buildList
+        if (!ctrlHint.shiftHeld) addAll(CtrlHint.skkShortcuts(engine))
+        if (!privateField) add(CtrlHint.privateModeShortcut(privateMode, ctrlHint.shiftHeld))
     }
 
     private fun toKeyInput(event: KeyEvent): KeyInput? {
