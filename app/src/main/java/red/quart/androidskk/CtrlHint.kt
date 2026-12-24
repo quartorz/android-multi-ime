@@ -1,50 +1,34 @@
 package red.quart.androidskk
 
-import android.os.Handler
-import android.os.Looper
 import android.view.KeyEvent
 import red.quart.androidskk.core.InputMode
 import red.quart.androidskk.core.Shortcut
 import red.quart.androidskk.core.SkkEngine
 
-/** 物理キーボードの Ctrl だけを押し続けている間、ショートカットの一覧を出すかを決める。 */
+/** 物理キーボードの Ctrl を押している間、ショートカットの一覧を出すかを決める。 */
 class CtrlHint(private val onChanged: () -> Unit) {
-    private val handler = Handler(Looper.getMainLooper())
-    private val showRunnable = Runnable {
-        visible = true
-        onChanged()
-    }
-
     var visible = false
         private set
 
-    fun onKeyDown(event: KeyEvent) {
-        when {
-            isCtrl(event.keyCode) -> if (event.repeatCount == 0 && !visible) {
-                handler.removeCallbacks(showRunnable)
-                handler.postDelayed(showRunnable, DELAY_MS)
-            }
-            !KeyEvent.isModifierKey(event.keyCode) -> hide()
-        }
+    /** Shift も一緒に押しているか。 */
+    var shiftHeld = false
+        private set
+
+    fun onKeyEvent(event: KeyEvent) {
+        val ctrl = event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+        set(visible = ctrl, shiftHeld = ctrl && event.isShiftPressed)
     }
 
-    fun onKeyUp(keyCode: Int) {
-        if (isCtrl(keyCode)) hide()
-    }
+    fun hide() = set(visible = false, shiftHeld = false)
 
-    fun hide() {
-        handler.removeCallbacks(showRunnable)
-        if (!visible) return
-        visible = false
+    private fun set(visible: Boolean, shiftHeld: Boolean) {
+        if (this.visible == visible && this.shiftHeld == shiftHeld) return
+        this.visible = visible
+        this.shiftHeld = shiftHeld
         onChanged()
     }
 
-    private fun isCtrl(keyCode: Int) =
-        keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
-
     companion object {
-        private const val DELAY_MS = 500L
-
         val COMMIT = Shortcut("J", "確定")
         val CANCEL = Shortcut("G", "取消")
         private val HIRAGANA = Shortcut("J", "ひらがな")
@@ -58,7 +42,8 @@ class CtrlHint(private val onChanged: () -> Unit) {
             else -> listOf(HIRAGANA)
         }
 
-        fun privateModeShortcut(privateMode: Boolean) =
-            Shortcut(listOf("Shift", "J"), if (privateMode) "🔒解除" else "🔒")
+        /** すでに押している Shift は表示しない。 */
+        fun privateModeShortcut(privateMode: Boolean, shiftHeld: Boolean) =
+            Shortcut(if (shiftHeld) listOf("J") else listOf("Shift", "J"), if (privateMode) "🔒解除" else "🔒")
     }
 }

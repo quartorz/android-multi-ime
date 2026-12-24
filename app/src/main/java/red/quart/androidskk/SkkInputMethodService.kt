@@ -313,7 +313,7 @@ class SkkInputMethodService : InputMethodService() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
-        ctrlHint.onKeyDown(event)
+        ctrlHint.onKeyEvent(event)
         if (isSwitchKey(event)) {
             if (event.repeatCount == 0) {
                 restoreHiddenStrip()
@@ -345,7 +345,7 @@ class SkkInputMethodService : InputMethodService() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        ctrlHint.onKeyUp(keyCode)
+        ctrlHint.onKeyEvent(event)
         if (consumedKeys.remove(keyCode)) return true
         return super.onKeyUp(keyCode, event)
     }
@@ -426,23 +426,27 @@ class SkkInputMethodService : InputMethodService() {
             state = state.copy(message = "辞書が未設定です（アプリから設定）")
         }
         softKeyboard.handwritingState()?.let { state = it }
-        if (ctrlHint.visible) state = StripState(state.modeLabel, shortcuts = shortcuts())
+        shortcuts().let { if (it.isNotEmpty()) state = StripState(state.modeLabel, shortcuts = it) }
         strip?.update(state, privateMode)
         softKeyboard.updateStrip(state, privateMode)
     }
 
+    /** いま押している修飾キーと一緒に使えるショートカット。 */
     private fun shortcuts(): List<Shortcut> = buildList {
-        when (val current = engine) {
-            is SkkEngine -> addAll(CtrlHint.skkShortcuts(current))
-            is AsciiToggleEngine -> if (current.isComposing) {
-                add(CtrlHint.COMMIT)
-                add(CtrlHint.CANCEL)
-            } else {
-                add(Shortcut("J", current.toggleLabel))
+        if (!ctrlHint.visible) return@buildList
+        if (!ctrlHint.shiftHeld) {
+            when (val current = engine) {
+                is SkkEngine -> addAll(CtrlHint.skkShortcuts(current))
+                is AsciiToggleEngine -> if (current.isComposing) {
+                    add(CtrlHint.COMMIT)
+                    add(CtrlHint.CANCEL)
+                } else {
+                    add(Shortcut("J", current.toggleLabel))
+                }
             }
         }
-        if (!privateField) add(CtrlHint.privateModeShortcut(privateMode))
-        add(Shortcut("Space", "次の入力方式"))
+        if (!privateField) add(CtrlHint.privateModeShortcut(privateMode, ctrlHint.shiftHeld))
+        if (!ctrlHint.shiftHeld) add(Shortcut("Space", "次の入力方式"))
     }
 
     private fun toKeyInput(event: KeyEvent): KeyInput? {
