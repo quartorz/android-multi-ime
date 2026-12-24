@@ -223,6 +223,7 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
             },
             numberField = inputClass in NUMBER_CLASSES,
             kanaLabel = kanaLabel(),
+            usLayout = settings.usLayout,
         )
         if (isHandwriting()) handwriting.show(HandwritingLanguage.of(host.method), recheck = false)
     }

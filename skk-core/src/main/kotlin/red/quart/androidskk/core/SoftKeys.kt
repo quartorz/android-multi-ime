@@ -57,6 +57,12 @@ class SoftKeyLayout(val columns: Float, val rows: List<List<SoftKey>>) {
         /** 数字欄で記号を打つための配列。 */
         val STANDARD_IN_NUMBER_FIELD = standard(arabic = false, numberField = true)
 
+        /** US 配列。 */
+        val US = us(numberField = false)
+
+        /** 数字欄で記号を打つための US 配列。 */
+        val US_IN_NUMBER_FIELD = us(numberField = true)
+
         val NUMBER = SoftKeyLayout(
             4f,
             listOf(
@@ -92,17 +98,34 @@ class SoftKeyLayout(val columns: Float, val rows: List<List<SoftKey>>) {
                     listOf(SoftKey(SoftKeyType.SHIFT, 2.25f)) + letters("zxcvbnm", 44) + char(',', '<', 51) +
                         char('.', '>', 52) + char('/', '?', 53) + char('\\', '_', 89) +
                         SoftKey(SoftKeyType.SHIFT, 1.75f),
-                    listOf(
-                        SoftKey(if (numberField) SoftKeyType.NUMBER_TOGGLE else SoftKeyType.METHOD, 1.5f),
-                        SoftKey(SoftKeyType.KANA, 1.75f),
-                        SoftKey(SoftKeyType.SPACE, 7.25f, char = ' ', scanCode = 57),
-                        SoftKey(SoftKeyType.LEFT, 1.25f),
-                        SoftKey(SoftKeyType.RIGHT, 1.25f),
-                        SoftKey(SoftKeyType.HIDE, 2f),
-                    ),
+                    bottomRow(numberField),
                 ),
             )
         }
+
+        private fun us(numberField: Boolean) = SoftKeyLayout(
+            15f,
+            listOf(
+                listOf(char('`', '~', 41)) + chars("1234567890-=", "!@#\$%^&*()_+", 2) +
+                    SoftKey(SoftKeyType.BACKSPACE, 2f),
+                listOf(SoftKey(SoftKeyType.ESCAPE, 1.5f)) + letters("qwertyuiop", 16) + char('[', '{', 26) +
+                    char(']', '}', 27) + char('\\', '|', 43).copy(width = 1.5f),
+                listOf(SoftKey(SoftKeyType.CTRL, 1.75f)) + letters("asdfghjkl", 30) + char(';', ':', 39) +
+                    char('\'', '"', 40) + SoftKey(SoftKeyType.ENTER, 2.25f),
+                listOf(SoftKey(SoftKeyType.SHIFT, 2.25f)) + letters("zxcvbnm", 44) + char(',', '<', 51) +
+                    char('.', '>', 52) + char('/', '?', 53) + SoftKey(SoftKeyType.SHIFT, 2.75f),
+                bottomRow(numberField),
+            ),
+        )
+
+        private fun bottomRow(numberField: Boolean) = listOf(
+            SoftKey(if (numberField) SoftKeyType.NUMBER_TOGGLE else SoftKeyType.METHOD, 1.5f),
+            SoftKey(SoftKeyType.KANA, 1.75f),
+            SoftKey(SoftKeyType.SPACE, 7.25f, char = ' ', scanCode = 57),
+            SoftKey(SoftKeyType.LEFT, 1.25f),
+            SoftKey(SoftKeyType.RIGHT, 1.25f),
+            SoftKey(SoftKeyType.HIDE, 2f),
+        )
 
         private fun char(base: Char, shifted: Char?, scanCode: Int) =
             SoftKey(SoftKeyType.CHAR, char = base, shifted = shifted, scanCode = scanCode)

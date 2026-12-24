@@ -66,6 +66,7 @@ class SoftKeyboardView(
     private var labels = SoftKeyLabels.LATIN
     private var numberField = false
     private var numberLayout = false
+    private var usLayout = false
     private var layout = SoftKeyLayout.STANDARD
     private var placedKeys: List<PlacedKey> = emptyList()
 
@@ -122,13 +123,14 @@ class SoftKeyboardView(
     }
 
     /** 入力方式と欄に合わせて表示を変える。 */
-    fun update(labels: SoftKeyLabels, numberField: Boolean, kanaLabel: String) {
+    fun update(labels: SoftKeyLabels, numberField: Boolean, kanaLabel: String, usLayout: Boolean) {
         if (kanaLabel != this.kanaLabel) {
             this.kanaLabel = kanaLabel
             invalidate()
         }
-        if (labels == this.labels && numberField == this.numberField) return
+        if (labels == this.labels && numberField == this.numberField && usLayout == this.usLayout) return
         this.labels = labels
+        this.usLayout = usLayout
         if (numberField != this.numberField) {
             this.numberField = numberField
             numberLayout = numberField
@@ -148,7 +150,8 @@ class SoftKeyboardView(
     private fun applyLayout() {
         val newLayout = when {
             numberLayout -> SoftKeyLayout.NUMBER
-            numberField -> SoftKeyLayout.STANDARD_IN_NUMBER_FIELD
+            numberField -> if (usLayout) SoftKeyLayout.US_IN_NUMBER_FIELD else SoftKeyLayout.STANDARD_IN_NUMBER_FIELD
+            usLayout -> SoftKeyLayout.US
             labels == SoftKeyLabels.ARABIC -> SoftKeyLayout.ARABIC
             else -> SoftKeyLayout.STANDARD
         }

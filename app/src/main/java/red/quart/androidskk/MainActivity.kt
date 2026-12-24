@@ -123,6 +123,7 @@ class MainActivity : Activity() {
         }
         root.addView(versionButton)
 
+        root.addView(KeyboardSettingsView(this))
         root.addView(HandwritingSettingsView(this))
 
         setContentView(ScrollView(this).apply {

@@ -16,6 +16,8 @@ class SoftKeysTest {
             SoftKeyLayout.STANDARD,
             SoftKeyLayout.ARABIC,
             SoftKeyLayout.STANDARD_IN_NUMBER_FIELD,
+            SoftKeyLayout.US,
+            SoftKeyLayout.US_IN_NUMBER_FIELD,
             SoftKeyLayout.NUMBER,
         )) {
             layout.rows.forEachIndexed { i, row ->
@@ -37,6 +39,27 @@ class SoftKeysTest {
         assertEquals("ذ", engine.type(layout, '`').commit)
         assertEquals("(", engine.type(layout, '0', shift = true).commit)
         assertEquals(HandleResult(false, ""), engine.type(layout, '1'))
+    }
+
+    @Test
+    fun usLayoutMatchesKeycaps() {
+        val shifted = SoftKeyLayout.US.rows.flatten().filter { it.char != null }.associate { it.char to it.shifted }
+        "`1234567890-=[]\\;',./".zip("~!@#\$%^&*()_+{}|:\"<>?").forEach { (base, shift) ->
+            assertEquals(shift, shifted[base], "$base")
+        }
+    }
+
+    @Test
+    fun usLayoutProducesArabicLetters() {
+        val engine = ArabicEngine()
+        val layout = SoftKeyLayout.US
+        assertEquals("ذ", engine.type(layout, '`').commit)
+        assertEquals("ج", engine.type(layout, '[').commit)
+        assertEquals("د", engine.type(layout, ']').commit)
+        assertEquals("ط", engine.type(layout, '\'').commit)
+        assertEquals("\\", engine.type(layout, '\\').commit)
+        assertEquals("ظ", engine.type(layout, '/').commit)
+        assertEquals("(", engine.type(layout, '0', shift = true).commit)
     }
 
     @Test

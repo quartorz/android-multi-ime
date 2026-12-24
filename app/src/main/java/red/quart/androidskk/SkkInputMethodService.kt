@@ -187,7 +187,7 @@ class SkkInputMethodService : InputMethodService() {
         event.keyCode == KeyEvent.KEYCODE_J && event.isCtrlPressed && event.isShiftPressed &&
             !event.isAltPressed && !event.isMetaPressed
 
-    override fun onCreateInputView(): View = softKeyboard.createView()
+    override fun onCreateInputView(): View = softKeyboard.createView().also { updateStrip() }
 
     override fun onEvaluateInputViewShown(): Boolean =
         softKeyboard.evaluateShown(super.onEvaluateInputViewShown())

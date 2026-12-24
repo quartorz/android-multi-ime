@@ -14,6 +14,11 @@ class KeyboardSettings(context: Context) {
         get() = preferences.getBoolean("floating", false)
         set(value) = preferences.edit().putBoolean("floating", value).apply()
 
+    /** 画面キーボードを US 配列にするか。オフなら JIS 配列。 */
+    var usLayout: Boolean
+        get() = preferences.getBoolean("us_layout", false)
+        set(value) = preferences.edit().putBoolean("us_layout", value).apply()
+
     /** 手書きの候補が出ているとき、次の字を書き始めたら確定するか。 */
     var commitOnNextStroke: Boolean
         get() = preferences.getBoolean("handwriting_commit_on_next_stroke", false)
