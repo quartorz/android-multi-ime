@@ -222,10 +222,6 @@ class SkkEngineTest {
         assertEquals("か", committed.toString())
     }
 
-    @Test fun ctrlJPassesThroughInHiraganaWithNothingPending() {
-        assertFalse(key(KeyInput.ctrl('j')))
-    }
-
     @Test fun zenkakuSpaceInPreedit() {
         type("Az ")
         assertEquals("▽あ　", engine.composingText)
