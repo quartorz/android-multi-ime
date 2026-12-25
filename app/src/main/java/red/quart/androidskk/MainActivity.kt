@@ -68,6 +68,17 @@ class MainActivity : Activity() {
 
         val settings = SkkSettings(this)
         root.addView(TextView(this).apply {
+            text = "プライベートモード"
+            setPadding(0, pad, 0, pad / 2)
+        })
+        root.addView(Switch(this).apply {
+            text = "アプリが学習を禁止している欄（シークレットモードなど）では解除できないようにする"
+            isChecked = settings.lockNoLearningField
+            setPadding(0, pad / 2, 0, pad / 2)
+            setOnCheckedChangeListener { _, checked -> settings.lockNoLearningField = checked }
+        })
+
+        root.addView(TextView(this).apply {
             text = "辞書に候補がないとき、入力した読みを Google に送信して候補を取得します。"
             setPadding(0, pad, 0, pad / 2)
         })
