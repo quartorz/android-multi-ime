@@ -104,11 +104,16 @@ class SkkInputMethodService : InputMethodService() {
 
     private var passwordField = false
 
-    /** パスワード欄や、アプリが学習を禁止している欄か。 */
-    private var privateField = false
+    /** シークレットモードなど、アプリが学習を禁止している欄か。 */
+    private var noLearningField = false
+
+    /** プライベートモードを解除できない欄か。 */
+    private val privateModeLocked: Boolean
+        get() = passwordField || (noLearningField && settings.lockNoLearningField)
 
     private val privateMode: Boolean
-        get() = privateField || settings.privateMode
+        get() = privateModeLocked ||
+            if (noLearningField) settings.privateModeInNoLearningField else settings.privateMode
 
     private val dictionaryListener: () -> Unit = {
         if (appliedRomajiTable !== DictionaryRepository.romajiTable) {
@@ -180,7 +185,13 @@ class SkkInputMethodService : InputMethodService() {
         )
 
     private fun togglePrivateMode() {
-        if (!privateField) settings.privateMode = !settings.privateMode
+        if (!privateModeLocked) {
+            if (noLearningField) {
+                settings.privateModeInNoLearningField = !settings.privateModeInNoLearningField
+            } else {
+                settings.privateMode = !settings.privateMode
+            }
+        }
         updateStrip()
         val label = engine.stripState().modeLabel
         strip?.let { modeIndicator.show(it, if (privateMode) "🔒$label" else label) }
@@ -212,8 +223,7 @@ class SkkInputMethodService : InputMethodService() {
         asciiField = inputClass == InputType.TYPE_CLASS_TEXT && variation in ASCII_VARIATIONS
         remoteAllowed = !asciiField
         passwordField = variation in PASSWORD_VARIATIONS && inputClass == InputType.TYPE_CLASS_TEXT
-        privateField = passwordField ||
-            attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+        noLearningField = attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         if (asciiField) {
             if (modeBeforeAsciiField == null) modeBeforeAsciiField = skk.mode
             skk.setMode(InputMode.ASCII)
@@ -447,7 +457,7 @@ class SkkInputMethodService : InputMethodService() {
                 }
             }
         }
-        if (!privateField) add(CtrlHint.privateModeShortcut(privateMode, ctrlHint.shiftHeld))
+        if (!privateModeLocked) add(CtrlHint.privateModeShortcut(privateMode, ctrlHint.shiftHeld))
         if (!ctrlHint.shiftHeld) add(Shortcut("Space", "次の入力方式"))
     }
 
