@@ -29,6 +29,18 @@ class HankakuKanaTest {
         assertEquals("ｶﾞｯｺｳ｡あ", committed.toString())
     }
 
+    @Test fun exclamationAndQuestionMarks() {
+        type("a?n!qa?")
+        key(ctrlQ)
+        type("a?!z?z!")
+        key(KeyInput.ctrl('j'))
+        type("Hoge?")
+        key(ctrlQ)
+        type("l")
+        assertFalse(key(KeyInput.of('?')))
+        assertEquals("あ？ん！ア？ｱ?!？！ﾎｹﾞ?", committed.toString())
+    }
+
     @Test fun ctrlJReturnsToHiragana() {
         type("n")
         key(ctrlQ)

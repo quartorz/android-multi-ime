@@ -19,6 +19,8 @@ object Kana {
         "バビブベボ".zip("ハヒフヘホ").forEach { (voiced, base) -> put(voiced, getValue(base) + 'ﾞ') }
         "パピプペポ".zip("ハヒフヘホ").forEach { (voiced, base) -> put(voiced, getValue(base) + 'ﾟ') }
         put('ヴ', "ｳﾞ")
+        put('！', "!")
+        put('？', "?")
         "ヮヰヱヵヶ".zip("ワイエカケ").forEach { (c, base) -> put(c, getValue(base)) }
     }
 

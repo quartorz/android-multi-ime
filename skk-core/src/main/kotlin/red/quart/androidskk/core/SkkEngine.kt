@@ -297,7 +297,10 @@ class SkkEngine(
                 }
             }
         }
-        out.append(kana(romaji.input(c)))
+        // z! と z? は半角カナ入力でも全角にする
+        val zenkaku = romaji.pending == "z" && c in "!?"
+        val text = romaji.input(c)
+        out.append(if (zenkaku) text else kana(text))
         return true
     }
 
