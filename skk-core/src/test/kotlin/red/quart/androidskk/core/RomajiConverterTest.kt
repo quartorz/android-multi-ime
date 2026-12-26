@@ -28,6 +28,8 @@ class RomajiConverterTest {
         assertEquals("うぉうぃうぇくぁぐぁとぅどぅふぁふゅゔゅ", convert("whowhiwhekwagwatwudwuhwafyuvyu"))
     @Test fun oldAndAinuKana() = assertEquals("ゐゑをゔぁㇰㇷ゚か゚", convert("xwixwexwoxvaxkuxpuxnga"))
 
+    @Test fun plainKatakanaWithXnn() = assertEquals("セツトセ\u309A", convert("xnnsexnntuxnntoxnse"))
+
     @Test fun customTable() {
         val r = RomajiConverter(RomajiTable.parse("# comment\nka\tカ\n\\s\t_\n"))
         assertEquals("カ", r.input('k') + r.input('a'))
