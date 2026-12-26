@@ -208,6 +208,14 @@ class SkkEngineTest {
         assertEquals("▽ほげ", engine.composingText)
     }
 
+    @Test fun preeditStartsWithForeignSound() {
+        for (input in listOf("Who", "WHO")) {
+            type(input)
+            assertEquals("▽うぉ", engine.composingText)
+            engine.reset()
+        }
+    }
+
     @Test fun katakanaMode() {
         type("qkana")
         assertEquals("カナ", committed.toString())

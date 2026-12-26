@@ -24,6 +24,10 @@ class RomajiConverterTest {
     @Test fun existingZRulesTakePriority() = assertEquals("・…〜", convert("z/z.z-"))
     @Test fun zStillStartsZaRow() = assertEquals("ざじ", convert("zazi"))
 
+    @Test fun foreignSounds() =
+        assertEquals("うぉうぃうぇくぁぐぁとぅどぅふぁふゅゔゅ", convert("whowhiwhekwagwatwudwuhwafyuvyu"))
+    @Test fun oldAndAinuKana() = assertEquals("ゐゑをゔぁㇰㇷ゚か゚", convert("xwixwexwoxvaxkuxpuxnga"))
+
     @Test fun customTable() {
         val r = RomajiConverter(RomajiTable.parse("# comment\nka\tカ\n\\s\t_\n"))
         assertEquals("カ", r.input('k') + r.input('a'))
