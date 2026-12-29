@@ -30,6 +30,14 @@ class RomajiConverter(private val table: Map<String, String> = RomajiTable.DEFAU
         return result
     }
 
+    /** [next] の直前で区切るために [flush] する。[next] と同じ子音なら「っ」になる。 */
+    fun flushBefore(next: Char): String {
+        val c = next.lowercaseChar()
+        if (pending != c.toString() || c !in CONSONANTS) return flush()
+        pending = ""
+        return "っ"
+    }
+
     fun clear() {
         pending = ""
     }
