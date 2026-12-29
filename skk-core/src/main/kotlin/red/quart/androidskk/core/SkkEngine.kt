@@ -268,7 +268,7 @@ class SkkEngine(
         }
         if (c in 'A'..'Z') {
             // 続きになるローマ字（"kA" の "k" など）は ▽ に引き継ぎ、そうでなければ確定させる
-            if (!romaji.accepts(c)) out.append(kana(romaji.flush()))
+            if (!romaji.accepts(c)) out.append(kana(romaji.flushBefore(c)))
             startPreedit(abbrev = false)
             reading.append(romaji.input(c))
             return true
@@ -387,13 +387,25 @@ class SkkEngine(
             }
         }
         if (c in 'A'..'Z' && reading.isNotEmpty()) {
-            reading.append(romaji.flush())
-            okuriConsonant = c.lowercaseChar()
-            feedOkuri(c.lowercaseChar())
+            startOkuri(c)
             return true
         }
         reading.append(romaji.input(c))
         return true
+    }
+
+    /** 大文字の [c] から送り仮名を始める。 */
+    private fun startOkuri(c: Char) {
+        val pending = romaji.pending
+        val next = c.lowercaseChar()
+        // 「KakU」「TorYa」のように途中から大文字なら、打ちかけのローマ字から送り仮名にする。「nN」は「ん」で区切る
+        if (pending.isNotEmpty() && romaji.accepts(c) && pending + next != "nn") {
+            okuriConsonant = pending[0]
+        } else {
+            reading.append(romaji.flushBefore(c))
+            okuriConsonant = next
+        }
+        feedOkuri(next)
     }
 
     private fun feedOkuri(c: Char) {
