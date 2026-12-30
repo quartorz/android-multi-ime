@@ -342,7 +342,7 @@ class SkkInputMethodService : InputMethodService() {
             consumedKeys += keyCode
             return true
         }
-        if (!KeyEvent.isModifierKey(keyCode) && keyCode != KeyEvent.KEYCODE_BACK) softKeyboard.commitHandwriting()
+        if (!isModifierOrLockKey(keyCode) && keyCode != KeyEvent.KEYCODE_BACK) softKeyboard.commitHandwriting()
         val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
         val modeBefore = engine.modeLabel
         val result = engine.handle(key)
@@ -461,6 +461,10 @@ class SkkInputMethodService : InputMethodService() {
         if (!ctrlHint.shiftHeld) add(Shortcut("Space", "次の入力方式"))
     }
 
+    /** 単独で押しても入力に影響しないキーか。KeyEvent.isModifierKey はロックキーを含まない。 */
+    private fun isModifierOrLockKey(keyCode: Int): Boolean =
+        KeyEvent.isModifierKey(keyCode) || keyCode in LOCK_KEYS
+
     private fun toKeyInput(event: KeyEvent): KeyInput? {
         if (event.isSystem || event.isAltPressed || event.isMetaPressed || event.isFunctionPressed) return null
         when (event.keyCode) {
@@ -468,7 +472,7 @@ class SkkInputMethodService : InputMethodService() {
             KeyEvent.KEYCODE_DEL -> return KeyInput.BACKSPACE
             KeyEvent.KEYCODE_ESCAPE -> return KeyInput.ESCAPE
         }
-        if (KeyEvent.isModifierKey(event.keyCode)) return null
+        if (isModifierOrLockKey(event.keyCode)) return null
         if (event.isCtrlPressed) {
             val unicode = event.getUnicodeChar(event.metaState and KeyEvent.META_CTRL_MASK.inv())
             if (unicode == 0 || unicode and KeyCharacterMapCombining != 0) return null
@@ -489,6 +493,12 @@ class SkkInputMethodService : InputMethodService() {
 
     companion object {
         private const val KeyCharacterMapCombining = android.view.KeyCharacterMap.COMBINING_ACCENT
+
+        private val LOCK_KEYS = setOf(
+            KeyEvent.KEYCODE_CAPS_LOCK,
+            KeyEvent.KEYCODE_NUM_LOCK,
+            KeyEvent.KEYCODE_SCROLL_LOCK,
+        )
 
         private val PASSWORD_VARIATIONS = setOf(
             InputType.TYPE_TEXT_VARIATION_PASSWORD,
