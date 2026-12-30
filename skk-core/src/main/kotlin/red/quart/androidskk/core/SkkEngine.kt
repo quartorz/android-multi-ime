@@ -270,6 +270,11 @@ class SkkEngine(
             mode = InputMode.ZENKAKU
             return true
         }
+        if (c == 'Q' && !romaji.accepts(c)) {
+            out.append(kana(romaji.flush()))
+            startPreedit(abbrev = false)
+            return true
+        }
         if (c in 'A'..'Z') {
             // 続きになるローマ字（"kA" の "k" など）は ▽ に引き継ぎ、そうでなければ確定させる
             if (!romaji.accepts(c)) out.append(kana(romaji.flushBefore(c)))
@@ -370,6 +375,17 @@ class SkkEngine(
             when (c) {
                 ' ' -> {
                     convertPreedit()
+                    return true
+                }
+                AFFIX -> {
+                    reading.append(romaji.flush())
+                    if (!reading.endsWith(AFFIX)) reading.append(AFFIX)
+                    // 読みがあれば接頭辞として変換し、なければ接尾辞の入力を始める
+                    if (reading.length > 1) convertPreedit()
+                    return true
+                }
+                'Q' -> if (reading.isEmpty()) {
+                    romaji.clear()
                     return true
                 }
                 'q' -> {
@@ -481,7 +497,8 @@ class SkkEngine(
             candidates.isNotEmpty() -> phase = Phase.CONVERT
             remoteLookupEnabled() -> {
                 phase = Phase.SEARCH
-                ownQuery = RemoteQuery(text = readingPart + okuri, okuri = okuri)
+                val text = if (abbrev) readingPart else readingPart.trim(AFFIX)
+                ownQuery = RemoteQuery(text = text + okuri, okuri = okuri)
             }
             else -> startRegistration()
         }
@@ -569,6 +586,11 @@ class SkkEngine(
                 if (inListPhase()) return true
                 // 候補を確定し、そのキーを通常の入力として扱う
                 commitCandidate()
+                if (c == AFFIX) {
+                    startPreedit(abbrev = false)
+                    reading.append(AFFIX)
+                    return true
+                }
                 return handleNormal(key)
             }
         }
@@ -681,6 +703,9 @@ class SkkEngine(
 
     companion object {
         /** スペースで 1 つずつ入力欄に出す候補の数。これを超えると一覧から選ぶ。 */
+        /** 接頭辞の読みの末尾、または接尾辞の読みの先頭に付く記号。 */
+        private const val AFFIX = '>'
+
         const val INLINE_COUNT = 4
         const val PAGE_SIZE = 7
         const val LABELS = "asdfjkl"
