@@ -94,6 +94,10 @@ class SkkEngine(
     val isComposing: Boolean
         get() = phase != Phase.NORMAL || romaji.pending.isNotEmpty()
 
+    /** 大文字が ▽ や送り仮名の始まりを表すため、Caps Lock を無視して文字を決めるべき状態か。 */
+    val ignoresCapsLock: Boolean
+        get() = child?.ignoresCapsLock ?: (mode != InputMode.ASCII && mode != InputMode.ZENKAKU)
+
     fun handle(key: KeyInput): HandleResult {
         out.setLength(0)
         val consumed = when (phase) {
