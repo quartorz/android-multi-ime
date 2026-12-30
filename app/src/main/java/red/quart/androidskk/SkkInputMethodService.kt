@@ -479,7 +479,8 @@ class SkkInputMethodService : InputMethodService() {
                 scanCode = event.scanCode,
             )
         }
-        val unicode = event.getUnicodeChar(event.metaState)
+        val ignoredMeta = if ((engine as? SkkEngine)?.ignoresCapsLock == true) KeyEvent.META_CAPS_LOCK_ON else 0
+        val unicode = event.getUnicodeChar(event.metaState and ignoredMeta.inv())
         if (unicode == 0 || unicode and KeyCharacterMapCombining != 0) return KeyInput(special = SpecialKey.OTHER)
         val c = unicode.toChar()
         if (c == '\t' || c.isISOControl()) return KeyInput(special = SpecialKey.OTHER)
