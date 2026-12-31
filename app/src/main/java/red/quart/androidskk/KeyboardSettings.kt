@@ -19,6 +19,16 @@ class KeyboardSettings(context: Context) {
         get() = preferences.getBoolean("us_layout", false)
         set(value) = preferences.edit().putBoolean("us_layout", value).apply()
 
+    /** 固定した画面キーボードを、物理キーで打ち始めたら隠すか。 */
+    var hideDockedOnTyping: Boolean
+        get() = preferences.getBoolean("hide_docked_on_typing", true)
+        set(value) = preferences.edit().putBoolean("hide_docked_on_typing", value).apply()
+
+    /** 浮かせた画面キーボードを、物理キーで打ち始めたら隠すか。 */
+    var hideFloatingOnTyping: Boolean
+        get() = preferences.getBoolean("hide_floating_on_typing", false)
+        set(value) = preferences.edit().putBoolean("hide_floating_on_typing", value).apply()
+
     /** 手書きの候補が出ているとき、次の字を書き始めたら確定するか。 */
     var commitOnNextStroke: Boolean
         get() = preferences.getBoolean("handwriting_commit_on_next_stroke", false)

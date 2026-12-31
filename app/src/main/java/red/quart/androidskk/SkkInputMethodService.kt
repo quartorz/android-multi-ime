@@ -71,7 +71,7 @@ class SkkInputMethodService : InputMethodService() {
         override val method get() = service.method
         override val passThrough get() = service.passThrough
         override val stripShown get() = service.stripShown
-        override val handwritingAllowed get() = service.stripShown && !passwordField
+        override val handwritingAllowed get() = service.stripShown && !service.passThrough && !passwordField
         override val privateMode get() = service.privateMode
         override fun finishComposing() {
             apply(engine.handle(KeyInput.OTHER))
@@ -232,7 +232,8 @@ class SkkInputMethodService : InputMethodService() {
             modeBeforeAsciiField = null
         }
 
-        setStripShown(!passThrough)
+        // 数字欄などでも、画面キーボードを出し入れするボタンのために帯を出す
+        setStripShown(!passThrough || inputClass in SoftKeyboard.NUMBER_CLASSES)
         updateStrip()
         modeIndicator.clearCursor()
         currentInputConnection?.requestCursorUpdates(
@@ -324,7 +325,14 @@ class SkkInputMethodService : InputMethodService() {
             !event.isAltPressed && !event.isMetaPressed
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (passThrough || currentInputConnection == null) return super.onKeyDown(keyCode, event)
+        if (currentInputConnection == null) return super.onKeyDown(keyCode, event)
+        if (passThrough) {
+            if (isTypingKey(event)) {
+                softKeyboard.hideOnTyping()
+                restoreHiddenStrip()
+            }
+            return super.onKeyDown(keyCode, event)
+        }
         ctrlHint.onKeyEvent(event)
         if (isSwitchKey(event)) {
             if (event.repeatCount == 0) {
@@ -343,6 +351,7 @@ class SkkInputMethodService : InputMethodService() {
             return true
         }
         if (!isModifierOrLockKey(keyCode) && keyCode != KeyEvent.KEYCODE_BACK) softKeyboard.commitHandwriting()
+        if (isTypingKey(event)) softKeyboard.hideOnTyping()
         val key = toKeyInput(event) ?: return super.onKeyDown(keyCode, event)
         val modeBefore = engine.modeLabel
         val result = engine.handle(key)
@@ -461,6 +470,13 @@ class SkkInputMethodService : InputMethodService() {
         if (!ctrlHint.shiftHeld) add(Shortcut("Space", "次の入力方式"))
     }
 
+    /** 物理キーボードで文字を打つキーか。ショートカットやカーソル移動は含まない。 */
+    private fun isTypingKey(event: KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+        if (event.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0) return false
+        return event.isPrintingKey || event.keyCode in TYPING_KEYS
+    }
+
     /** 単独で押しても入力に影響しないキーか。KeyEvent.isModifierKey はロックキーを含まない。 */
     private fun isModifierOrLockKey(keyCode: Int): Boolean =
         KeyEvent.isModifierKey(keyCode) || keyCode in LOCK_KEYS
@@ -493,6 +509,14 @@ class SkkInputMethodService : InputMethodService() {
 
     companion object {
         private const val KeyCharacterMapCombining = android.view.KeyCharacterMap.COMBINING_ACCENT
+
+        /** 文字の出るキーのほかに、[isTypingKey] に含めるキー。 */
+        private val TYPING_KEYS = setOf(
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_DEL,
+        )
 
         private val LOCK_KEYS = setOf(
             KeyEvent.KEYCODE_CAPS_LOCK,

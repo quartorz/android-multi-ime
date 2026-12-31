@@ -14,9 +14,10 @@ import com.google.mlkit.vision.digitalink.recognition.RecognitionContext
 import com.google.mlkit.vision.digitalink.recognition.WritingArea
 
 /** 手書きで使う言語。[tag] は ML Kit のモデルの名前。 */
-enum class HandwritingLanguage(val tag: String, val label: String) {
+/** [shortLabel] は帯に出す名前。 */
+enum class HandwritingLanguage(val tag: String, val label: String, val shortLabel: String = label) {
     JAPANESE("ja", "日本語"),
-    CHINESE("zh-Hani-TW", "中国語（台湾）"),
+    CHINESE("zh-Hani-TW", "中国語（台湾）", "中国語"),
     ARABIC("ar", "アラビア語"), ;
 
     companion object {

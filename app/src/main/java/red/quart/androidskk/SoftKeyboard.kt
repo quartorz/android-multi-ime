@@ -28,7 +28,7 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
         /** 入力方式を通さずに、キーをそのまま渡す欄か。 */
         val passThrough: Boolean
 
-        /** 帯を表示する欄か。 */
+        /** 帯を表示する欄か。[passThrough] の欄では、右端のボタンだけを出す。 */
         val stripShown: Boolean
 
         /** 手書きを使える欄か。 */
@@ -150,11 +150,19 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
         }
     }
 
-    private fun toggleShown() {
+    private fun toggleShown() = setShown(!service.isKeyboardVisible())
+
+    private fun setShown(shown: Boolean) {
         handwriting.commitPending()
         handwriting.cancel()
-        userShown = !service.isKeyboardVisible()
+        userShown = shown
         service.updateInputViewShown()
+    }
+
+    /** 物理キーで打ったとき。設定に応じて、帯のボタンで隠したのと同じ状態にする。 */
+    fun hideOnTyping() {
+        val hide = if (settings.floating) settings.hideFloatingOnTyping else settings.hideDockedOnTyping
+        if (hide && host.stripShown && service.isKeyboardVisible()) setShown(false)
     }
 
     private fun toggleFloating() {
@@ -175,12 +183,14 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
             handwritingShown = isHandwriting()
             host.refreshStrip()
         }
+        val stripVisibility = if (host.stripShown && !host.passThrough) View.VISIBLE else View.INVISIBLE
         dockedBar?.let {
             it.visibility = if (visible && floating) View.GONE else View.VISIBLE
+            it.strip.visibility = stripVisibility
             it.updateButtons(visible, floating, handwritingOrNull)
         }
         container?.bar?.let {
-            it.strip.visibility = if (host.stripShown) View.VISIBLE else View.INVISIBLE
+            it.strip.visibility = stripVisibility
             it.updateButtons(visible, floating, handwritingOrNull)
         }
     }
@@ -324,7 +334,8 @@ class SoftKeyboard(private val service: InputMethodService, private val host: Ho
     }
 
     companion object {
-        private val NUMBER_CLASSES = setOf(
+        /** テンキーを表示する欄。 */
+        val NUMBER_CLASSES = setOf(
             InputType.TYPE_CLASS_NUMBER,
             InputType.TYPE_CLASS_PHONE,
             InputType.TYPE_CLASS_DATETIME,

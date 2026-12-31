@@ -55,7 +55,7 @@ class Handwriting(
         }
 
     fun stripState() = StripState(
-        modeLabel = "手書き",
+        modeLabel = language?.shortLabel ?: "手書き",
         candidates = candidates.map { Candidate(it) },
         selectedIndex = if (candidates.isEmpty()) -1 else selected,
         message = if (failed) "認識できませんでした" else null,
