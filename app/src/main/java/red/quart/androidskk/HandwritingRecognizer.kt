@@ -17,8 +17,8 @@ import com.google.mlkit.vision.digitalink.recognition.WritingArea
 /** [shortLabel] は帯に出す名前。 */
 enum class HandwritingLanguage(val tag: String, val label: String, val shortLabel: String = label) {
     JAPANESE("ja", "日本語"),
-    CHINESE("zh-Hani-TW", "中国語（台湾）", "中国語"),
-    ARABIC("ar", "アラビア語"), ;
+    CHINESE("zh-Hani-TW", "中国語（台湾）", "中文"),
+    ARABIC("ar", "アラビア語", "عربي"), ;
 
     companion object {
         fun of(method: InputMethodKind) = when (method) {
